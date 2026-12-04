@@ -5,15 +5,25 @@ motor calcula aquí, de una vez, las recomendaciones de cada título del catálo
 solo tiene que leerlas.
 
 Genera en web/datos/<país>/:
-- catalogo.json      lista ligera de todos los títulos (buscador, carteles, minutos).
-- fichas/NNN.json    detalle y recomendaciones, en bloques de 100 títulos para que la
-                     web descargue solo el bloque que necesita.
+- catalogo.json      lista ligera de todos los títulos (buscador, carteles, minutos y
+                     en qué plataformas está cada uno).
+- fichas/NNN.json    detalle y recomendaciones, en bloques de POR_BLOQUE títulos para que
+                     la web descargue solo el bloque que necesita. Los motivos («Temas»,
+                     «Ciencia ficción», «Bryan Cranston»...) se repiten muchísimo, así que cada
+                     bloque los guarda una vez en un vocabulario ("v") y las fichas ("f") solo
+                     llevan su posición: ocupa casi la mitad.
 
-Hay una web por país: la española (Netflix España) y la inglesa (Netflix USA, en /en/).
+Hay una web por país: la española (plataformas de España) y la inglesa (de USA, en /en/).
+
+Filtrar por plataformas: quien visita la web marca las que tiene, y la web se queda con las
+mejores recomendaciones que están en alguna de ellas. Para que eso salga exacto sin
+precalcular cada combinación, cada lista guarda las RECOMENDACIONES mejores de todo el
+catálogo y, además, las POR_PLATAFORMA mejores de cada plataforma. Las mejores entre las
+plataformas elegidas siempre están entre las mejores de su propia plataforma.
 
 Uso:
-    python exportar_web.py            # Netflix España -> web/datos/es/
-    python exportar_web.py --pais US  # Netflix USA    -> web/datos/us/
+    python exportar_web.py            # España -> web/datos/es/
+    python exportar_web.py --pais US  # USA    -> web/datos/us/
 """
 
 import argparse
@@ -28,12 +38,18 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from recomendador import Recomendador
+from descargar_catalogo import plataformas_del_pais
+from recomendador import Recomendador, cargar_dataset
 
 CARPETA = Path(__file__).parent
-POR_BLOQUE = 100
+POR_BLOQUE = 50
 VOTOS_PARA_NOTA = 20  # con menos votos, la nota no se muestra: no es fiable
 RECOMENDACIONES = 12  # por cada lista: todo, películas y series
+POR_PLATAFORMA = 12  # las mejores de cada plataforma, para poder filtrar sin perder ninguna
+MIN_VOTOS = 1  # sin ningún voto en TMDb ni cartel, la ficha suele estar casi vacía: fuera
+# Con menos votos se puede buscar, pero no se recomienda: son títulos casi desconocidos con
+# fichas pobres, y colarían por delante de series conocidas solo por compartir géneros.
+VOTOS_PARA_RECOMENDAR = 10
 TIPOS = {"Movie": "p", "TV Show": "s"}
 # Cómo se llama cada motivo en la web de cada país (en las series, el director es quien la creó).
 NOMBRES_MOTIVO = {
@@ -76,22 +92,42 @@ def motivos(motor, origen, j, etiquetas):
     return salida
 
 
+def mascara_plataformas(valores, claves):
+    """'netflix max' -> 0b101 si claves = [netflix, prime, max]: un bit por plataforma."""
+    return [sum(1 << k for k, clave in enumerate(claves) if clave in texto(v).split()) for v in valores]
+
+
+def mejores(puntos, cantidad, mascara=None):
+    """Índices de los `cantidad` títulos con más puntos (> 0), solo entre los de la máscara."""
+    p = puntos if mascara is None else np.where(mascara, puntos, -1)
+    cantidad = min(cantidad, len(p) - 1)
+    elegidos = np.argpartition(-p, cantidad)[:cantidad]
+    return [int(j) for j in elegidos if p[j] > 0]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--pais", default="ES", choices=sorted(NOMBRES_MOTIVO), type=str.upper)
     args = parser.parse_args()
     pais = args.pais
-    ruta = CARPETA / "data" / f"catalogo_netflix_{pais.lower()}.csv"
+    ruta = CARPETA / "data" / f"catalogo_{pais.lower()}.csv"
     if not ruta.exists():
         raise SystemExit(f"Falta {ruta.relative_to(CARPETA)}: descárgalo con descargar_catalogo.py --pais {pais}.")
     salida = CARPETA / "web" / "datos" / pais.lower()
     etiquetas = NOMBRES_MOTIVO[pais]
     print(f"Cargando {ruta.name}…")
-    motor = Recomendador.desde_csv(ruta)
+    datos = cargar_dataset(ruta)
+    completos = (datos["votos"].fillna(0) >= MIN_VOTOS) & datos["cartel"].notna()
+    print(f"  {len(datos)} títulos; se quedan {completos.sum()} con votos y cartel.")
+    motor = Recomendador(datos[completos].reset_index(drop=True))
     datos = motor.datos
     posters, fondos = [texto(v) for v in datos["cartel"]], [texto(v) for v in datos["fondo"]]
     tmdb = [texto(v).split(".")[0] for v in datos["tmdb_id"]]
     duraciones = [texto(v) for v in datos["duracion"]]
+    plataformas = plataformas_del_pais(pais)
+    claves = [clave for clave, _, _ in plataformas]
+    bits = np.array(mascara_plataformas(datos["plataformas"], claves))
+    en_plataforma = [(bits >> k) & 1 == 1 for k in range(len(claves))]
 
     if salida.exists():
         shutil.rmtree(salida)
@@ -110,34 +146,44 @@ def main():
             int(fila["votos"]) if pd.notna(fila["votos"]) else 0,
             minutos(duraciones[i]) if fila["tipo"] == "Movie" else 0,
             nota_publica(fila),
+            int(bits[i]),
         ])
     catalogo = {
         "actualizado": date.fromtimestamp(ruta.stat().st_mtime).isoformat(),
         "pais": pais,
-        "columnas": ["titulo", "alias", "anio", "tipo", "poster", "votos", "minutos", "nota"],
+        "plataformas": [[clave, nombre] for clave, nombre, _ in plataformas],
+        "columnas": ["titulo", "alias", "anio", "tipo", "poster", "votos", "minutos", "nota", "plataformas"],
         "titulos": titulos,
     }
     (salida / "catalogo.json").write_text(json.dumps(catalogo, ensure_ascii=False, separators=(",", ":")))
 
     # --- fichas/NNN.json ------------------------------------------------------ #
-    es_peli = (datos["tipo"] == "Movie").to_numpy()
-    es_serie = (datos["tipo"] == "TV Show").to_numpy()
+    recomendable = (datos["votos"].fillna(0) >= VOTOS_PARA_RECOMENDAR).to_numpy()
+    es_peli = (datos["tipo"] == "Movie").to_numpy() & recomendable
+    es_serie = (datos["tipo"] == "TV Show").to_numpy() & recomendable
     inicio = time.time()
-    bloque = {}
+    bloque, vocabulario = {}, {}
+
+    def codigo(palabra):
+        return vocabulario.setdefault(palabra, len(vocabulario))
+
+    def codificar(lista_motivos):
+        return [[codigo(grupo), [codigo(v) for v in valores]] for grupo, valores in lista_motivos]
     for i in range(len(datos)):
         afinidad, orden = motor.puntuar(i)
         listas = {}
-        for clave, mascara in (("t", None), ("p", es_peli), ("s", es_serie)):
+        for clave, mascara in (("t", recomendable), ("p", es_peli), ("s", es_serie)):
             p = orden if mascara is None else np.where(mascara, orden, -1)
-            mejores = np.argpartition(-p, RECOMENDACIONES)[:RECOMENDACIONES]
-            mejores = mejores[np.argsort(-p[mejores])]
-            listas[clave] = [int(j) for j in mejores if p[j] > 0]
+            elegidos = set(mejores(p, RECOMENDACIONES))
+            for disponible in en_plataforma:
+                elegidos.update(mejores(p, POR_PLATAFORMA, disponible))
+            listas[clave] = sorted(elegidos, key=lambda j: -p[j])  # en orden: la web solo filtra
 
         recomendados = {}
         for j in dict.fromkeys(listas["t"] + listas["p"] + listas["s"]):
             # [afinidad en %, motivos, 1 si la comunidad de TMDb también lo recomienda]
             recomendados[j] = [
-                round(min(float(afinidad[j]), 1.0) * 100), motivos(motor, i, j, etiquetas), int(j in motor.publico[i]),
+                round(min(float(afinidad[j]), 1.0) * 100), codificar(motivos(motor, i, j, etiquetas)), int(j in motor.publico[i]),
             ]
 
         fila = datos.iloc[i]
@@ -157,9 +203,9 @@ def main():
         if (i + 1) % POR_BLOQUE == 0 or i == len(datos) - 1:
             numero = i // POR_BLOQUE
             (salida / "fichas" / f"{numero:03d}.json").write_text(
-                json.dumps(bloque, ensure_ascii=False, separators=(",", ":"))
+                json.dumps({"v": list(vocabulario), "f": bloque}, ensure_ascii=False, separators=(",", ":"))
             )
-            bloque = {}
+            bloque, vocabulario = {}, {}
             print(f"\r  {i + 1}/{len(datos)} títulos ({time.time() - inicio:.0f} s)", end="", flush=True)
 
     total = sum(f.stat().st_size for f in salida.rglob("*.json")) / 1e6
