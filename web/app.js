@@ -1,9 +1,14 @@
 /* ¿Qué veo ahora? — lógica de la web.
    Los datos los genera exportar_web.py con el motor en Python: catalogo.json (todos los
-   títulos) y fichas/NNN.json (detalle y recomendaciones precalculadas, en bloques de 100).
+   títulos y en qué plataformas está cada uno) y fichas/NNN.json (detalle y recomendaciones
+   precalculadas, en bloques de 50, con los motivos en un vocabulario por bloque).
 
-   Hay dos webs con este mismo código: la española (/, catálogo de Netflix España) y la
-   inglesa (/en/, catálogo de Netflix USA). El idioma sale del atributo lang de la página. */
+   Hay dos webs con este mismo código: la española (/, plataformas de España) y la inglesa
+   (/en/, plataformas de USA). El idioma sale del atributo lang de la página.
+
+   Quien visita la web marca las plataformas que tiene y las recomendaciones se quedan con
+   las que puede ver. Cada lista precalculada trae, en orden, las mejores de todo el catálogo
+   y las mejores de cada plataforma, así que basta con filtrarla. */
 
 "use strict";
 
@@ -12,7 +17,8 @@ document.documentElement.classList.add("js");
 const INGLES = document.documentElement.lang === "en";
 const DATOS = INGLES ? "/datos/us/" : "/datos/es/";
 const IMG = "https://image.tmdb.org/t/p/";
-const POR_BLOQUE = 100;
+const POR_BLOQUE = 50;
+const GUARDADAS = `plataformas-${INGLES ? "us" : "es"}`; // las plataformas elegidas, en localStorage
 const MAX_SUGERENCIAS = 8;
 // Título con el que arranca la sección de recomendaciones si no llega ninguno en el enlace.
 // El buscador no lo muestra escrito: solo lo sugiere en el placeholder.
@@ -21,16 +27,19 @@ const INICIAL = "Stranger Things";
 /** Todos los textos que escribe el JavaScript, en los dos idiomas. */
 const TEXTOS = {
   es: {
-    locale: "es-ES", decimal: ",", pais: "Netflix España",
+    locale: "es-ES", decimal: ",",
     tipo: { p: "Película", s: "Serie" },
     publico: "Recomendada por el público",
     porciento: (n) => `${n} %`,
-    noEncontrado: (q) => `No encontramos «${q}» en el catálogo actual de Netflix España. Prueba con otro título.`,
+    noEncontrado: (q) => `No encontramos «${q}» en el catálogo actual de las plataformas de España. Prueba con otro título.`,
     errorFichas: "No se han podido cargar las recomendaciones. Recarga la página.",
     errorCatalogo: "No se ha podido cargar el catálogo. Recarga la página.",
     estos: { t: "Estos títulos", p: "Estas películas", s: "Estas series" },
-    contexto: (estos, nombre, meta) => `${estos} del catálogo de Netflix España son los que más se parecen a ${nombre} (${meta.toLowerCase()}), ordenados por afinidad.`,
-    sinParecidas: (f) => `No hay ${{ t: "títulos parecidos", p: "películas parecidas", s: "series parecidas" }[f]} en el catálogo. Prueba con «Todo».`,
+    contexto: (estos, nombre, meta, todas) => `${estos} ${todas ? "de todas las plataformas" : "de tus plataformas"} son los que más se parecen a ${nombre} (${meta.toLowerCase()}), ordenados por afinidad.`,
+    sinParecidas: (f) => `No hay ${{ t: "títulos parecidos", p: "películas parecidas", s: "series parecidas" }[f]} en tus plataformas. Prueba con «Todo» o marca más plataformas.`,
+    sinPlataformas: "Marca al menos una plataforma para ver recomendaciones.",
+    dondeVer: "Dónde verla",
+    enPlataformas: (lista) => `En ${lista}`,
     afinidad: "afinidad",
     deAfinidad: (n) => `${n} % de afinidad`,
     primera: "La que más se parece",
@@ -51,7 +60,7 @@ const TEXTOS = {
     partirSerie: "Recomiéndame a partir de esta serie",
     partirPelicula: "Recomiéndame a partir de esta película",
     teDaTiempo: (t) => `Con ${t} te da tiempo a ver`,
-    duranMenos: (t) => `del catálogo de Netflix España: las que duran ${t} o menos.`,
+    duranMenos: (t) => `de tus plataformas: las que duran ${t} o menos.`,
     masPopular: " La más popular es ",
     queDura: (t) => `, que dura ${t}.`,
     abanico: (n, t) => `Las ${n} películas más populares que puedes ver en ${t}.`,
@@ -60,16 +69,19 @@ const TEXTOS = {
     actualizado: (fecha, total) => `Catálogo actualizado el ${fecha}: ${total} títulos.`,
   },
   en: {
-    locale: "en-US", decimal: ".", pais: "Netflix US",
+    locale: "en-US", decimal: ".",
     tipo: { p: "Movie", s: "Series" },
     publico: "Recommended by audiences",
     porciento: (n) => `${n}%`,
-    noEncontrado: (q) => `We couldn't find “${q}” in the current Netflix US catalog. Try another title.`,
+    noEncontrado: (q) => `We couldn't find “${q}” in the current US streaming catalog. Try another title.`,
     errorFichas: "The recommendations couldn't be loaded. Please reload the page.",
     errorCatalogo: "The catalog couldn't be loaded. Please reload the page.",
     estos: { t: "These titles", p: "These movies", s: "These series" },
-    contexto: (estos, nombre, meta) => `${estos} from the Netflix US catalog are the closest to ${nombre} (${meta.toLowerCase()}), ranked by affinity.`,
-    sinParecidas: (f) => `There are no similar ${{ t: "titles", p: "movies", s: "series" }[f]} in the catalog. Try “All”.`,
+    contexto: (estos, nombre, meta, todas) => `${estos} ${todas ? "from every service" : "from your services"} are the closest to ${nombre} (${meta.toLowerCase()}), ranked by affinity.`,
+    sinParecidas: (f) => `There are no similar ${{ t: "titles", p: "movies", s: "series" }[f]} on your services. Try “All” or select more services.`,
+    sinPlataformas: "Select at least one service to see recommendations.",
+    dondeVer: "Where to watch",
+    enPlataformas: (lista) => `On ${lista}`,
     afinidad: "affinity",
     deAfinidad: (n) => `${n}% affinity`,
     primera: "The closest match",
@@ -90,7 +102,7 @@ const TEXTOS = {
     partirSerie: "Recommend from this series",
     partirPelicula: "Recommend from this movie",
     teDaTiempo: (t) => `With ${t} you have time to watch`,
-    duranMenos: (t) => `from the Netflix US catalog: the ones that run ${t} or less.`,
+    duranMenos: (t) => `on your services: the ones that run ${t} or less.`,
     masPopular: " The most popular is ",
     queDura: (t) => `, which runs ${t}.`,
     abanico: (n, t) => `The ${n} most popular movies you can watch in ${t}.`,
@@ -111,7 +123,11 @@ const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 const menosMovimiento = matchMedia("(prefers-reduced-motion: reduce)");
 const punteroFino = matchMedia("(hover: hover) and (pointer: fine)");
-const estado = { catalogo: [], indice: [], bloques: new Map(), actual: null, filtro: "t", activa: -1, colores: new Map() };
+const estado = {
+  catalogo: [], indice: [], bloques: new Map(), actual: null, filtro: "t", activa: -1, colores: new Map(),
+  plataformas: [], // [clave, nombre] de cada plataforma del país, en el orden de los bits
+  mascara: 0, // las plataformas elegidas, un bit por plataforma
+};
 
 /* ---------- Utilidades ---------- */
 
@@ -144,6 +160,50 @@ function decimal(n) { return String(n).replace(".", T.decimal); }
 function nota(i) { const n = estado.catalogo[i][7]; return n ? `★\u00a0${decimal(n)}` : null; }
 const PUBLICO = T.publico;
 
+/* ---------- Plataformas ---------- */
+
+function todas() { return (1 << estado.plataformas.length) - 1; }
+/** Si el título i está en alguna de las plataformas elegidas. */
+function disponible(i) { return (estado.catalogo[i][8] & estado.mascara) !== 0; }
+/** Nombres de las plataformas donde está el título i, las elegidas primero. */
+function plataformasDe(i) {
+  const bits = estado.catalogo[i][8];
+  const nombres = estado.plataformas.map(([, nombre], k) => [nombre, bits >> k & 1, estado.mascara >> k & 1]).filter(([, esta]) => esta);
+  return nombres.sort((a, b) => b[2] - a[2]).map(([nombre]) => nombre);
+}
+function listaPlataformas(nombres) {
+  return nombres.length > 1 ? `${nombres.slice(0, -1).join(", ")}${T.y}${nombres.at(-1)}` : (nombres[0] ?? "");
+}
+/** Etiquetas pequeñas con las plataformas de un título. */
+function etiquetasPlataformas(i, clase = "donde") {
+  const nombres = plataformasDe(i);
+  if (!nombres.length) return null;
+  return crear("p", { class: clase, "aria-label": T.enPlataformas(listaPlataformas(nombres)) },
+    ...nombres.map((n) => crear("span", { texto: n, "aria-hidden": "true" })));
+}
+
+function prepararPlataformas(lista) {
+  estado.plataformas = lista;
+  let guardadas = null;
+  try { guardadas = JSON.parse(localStorage.getItem(GUARDADAS)); } catch { /* sin localStorage: todas */ }
+  estado.mascara = Array.isArray(guardadas)
+    ? lista.reduce((m, [clave], k) => m | (guardadas.includes(clave) ? 1 << k : 0), 0)
+    : todas();
+  const grupo = $("#plataformas");
+  grupo.replaceChildren(...lista.map(([clave, nombre], k) => crear("button", {
+    type: "button", class: "plataforma", "data-clave": clave, "aria-pressed": String(Boolean(estado.mascara >> k & 1)),
+    texto: nombre,
+    onclick: (e) => {
+      estado.mascara ^= 1 << k;
+      e.currentTarget.setAttribute("aria-pressed", String(Boolean(estado.mascara >> k & 1)));
+      const elegidas = lista.filter((_, n) => estado.mascara >> n & 1).map(([c]) => c);
+      try { localStorage.setItem(GUARDADAS, JSON.stringify(elegidas)); } catch { /* da igual */ }
+      if (estado.actual !== null) pintar();
+      contarPeliculas();
+    },
+  })));
+}
+
 /** Icono de dos personas: la comunidad de TMDb también lo recomienda. */
 function iconoPublico() {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -173,6 +233,12 @@ async function bloqueDe(i) {
     estado.bloques.set(n, fetch(ruta).then((r) => {
       if (!r.ok) throw new Error(`No se pudo cargar ${ruta}`);
       return r.json();
+    }).then(({ v, f }) => {
+      // Los motivos llegan como posiciones en el vocabulario del bloque: se vuelven texto.
+      for (const ficha of Object.values(f)) {
+        for (const rec of Object.values(ficha.r)) rec[1] = rec[1].map(([g, valores]) => [v[g], valores.map((x) => v[x])]);
+      }
+      return f;
     }));
   }
   return (await estado.bloques.get(n))[i];
@@ -451,7 +517,8 @@ async function pintar() {
     return;
   }
 
-  const ids = ficha.l[estado.filtro];
+  // La lista viene ordenada; solo hay que quedarse con lo que está en las plataformas elegidas.
+  const ids = ficha.l[estado.filtro].filter(disponible).slice(0, 12);
   const [nombre, , , , cartel] = estado.catalogo[i];
   const estos = T.estos[estado.filtro];
 
@@ -463,8 +530,8 @@ async function pintar() {
     $("#mira-nombre").textContent = nombre;
     $("#contexto").replaceChildren(
       ids.length
-        ? T.contexto(estos, nombre, meta(i))
-        : T.sinParecidas(estado.filtro));
+        ? T.contexto(estos, nombre, meta(i), estado.mascara === todas())
+        : (estado.mascara ? T.sinParecidas(estado.filtro) : T.sinPlataformas));
     caja.replaceChildren(...(ids.length ? [destacada(primera, ficha.r[primera], fichaPrimera), carteles(resto, ficha.r)] : []));
     caja.removeAttribute("aria-busy");
   });
@@ -500,7 +567,8 @@ function destacada(j, [afinidad, motivos, publico], ficha) {
         crear("div", {},
           crear("p", { class: "destacada-puesto", texto: T.primera }),
           crear("h3", { class: "destacada-titulo" }, crear("button", { type: "button", texto: nombre, onclick: (e) => { e.stopPropagation(); abrir(); } })),
-          crear("p", { class: "meta", texto: [meta(j), ficha?.dur, nota(j)].filter(Boolean).join(" · ") }))),
+          crear("p", { class: "meta", texto: [meta(j), ficha?.dur, nota(j)].filter(Boolean).join(" · ") }),
+          etiquetasPlataformas(j))),
       motivos.length || publico ? chipsMotivos(motivos, publico) : null,
       ficha?.d ? crear("p", { class: "destacada-sinopsis", texto: recortar(ficha.d, 240) }) : null,
       crear("div", { class: "destacada-acciones" },
@@ -524,7 +592,8 @@ function carteles(ids, recomendados) {
     return crear("li", { class: "cartel aparecer", style: `--retraso:${120 + n * 55}ms` },
       marco,
       crear("h3", { class: "cartel-titulo" }, crear("button", { type: "button", texto: nombre, onclick: abrir })),
-      crear("p", { class: "meta", texto: [meta(j), nota(j)].filter(Boolean).join(" · ") }));
+      crear("p", { class: "meta", texto: [meta(j), nota(j)].filter(Boolean).join(" · ") }),
+      etiquetasPlataformas(j, "donde donde-pequena"));
   }));
 }
 
@@ -623,6 +692,7 @@ async function abrirFicha(j, motivos = [], publico = 0) {
   $("#ficha-motivos").hidden = !motivos.length && !publico;
   $("#ficha-sinopsis").textContent = ficha.d || T.sinSinopsis;
   const datos = [
+    [T.dondeVer, listaPlataformas(plataformasDe(j))],
     [T.generos, ficha.g],
     [tipo === "s" ? T.creacion : T.direccion, ficha.dir],
     [T.reparto, ficha.rep.join(", ")],
@@ -655,7 +725,7 @@ function contarPeliculas() {
 
   const caben = [];
   estado.catalogo.forEach(([, , , tipo, , , duracion], i) => {
-    if (tipo === "p" && duracion > 0 && duracion <= limite) caben.push(i);
+    if (tipo === "p" && duracion > 0 && duracion <= limite && disponible(i)) caben.push(i);
   });
   contar($("#cifra"), caben.length);
   caben.sort((a, b) => estado.catalogo[b][5] - estado.catalogo[a][5]);
@@ -723,6 +793,7 @@ async function iniciar() {
     return;
   }
   estado.catalogo = datos.titulos;
+  prepararPlataformas(datos.plataformas ?? []);
   estado.indice = datos.titulos.map(([nombre, alias]) => [
     normalizar(nombre), alias ? alias.split(" | ").map(normalizar) : [],
   ]);

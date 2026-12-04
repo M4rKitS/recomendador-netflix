@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>What should I watch?</title>
-  <meta name="description" content="Tell us a movie or series you loved and we'll tell you what to watch now from the current Netflix US catalog, and why.">
+  <meta name="description" content="Tell us a movie or series you loved and we'll tell you what to watch now on Netflix, Prime Video, Disney+, HBO Max, Hulu and the other US streaming services, and why.">
   <meta property="og:title" content="What should I watch?">
-  <meta property="og:description" content="If you liked a movie or series, we'll tell you what to watch now on Netflix US, and why.">
+  <meta property="og:description" content="If you liked a movie or series, we'll tell you what to watch now on your streaming services, and why.">
   <meta property="og:type" content="website">
   <meta name="theme-color" content="#08090d">
   <meta name="color-scheme" content="dark">
@@ -32,8 +32,8 @@
       <a href="#noche">Tonight</a>
     </nav>
     <div class="idiomas" role="group" aria-label="Language">
-      <a href="/" lang="es" hreflang="es" aria-label="Español: Netflix España"><svg viewBox="0 0 3 2" aria-hidden="true"><rect width="3" height="2" fill="#aa151b"/><rect y=".5" width="3" height="1" fill="#f1bf00"/></svg><span class="codigo">ES</span></a>
-      <a href="/en/" lang="en" hreflang="en" aria-current="page" aria-label="English: Netflix US"><svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="10" fill="#fff"/><g fill="#b22234"><rect y="0.0" width="19" height="0.769"/><rect y="1.538" width="19" height="0.769"/><rect y="3.077" width="19" height="0.769"/><rect y="4.615" width="19" height="0.769"/><rect y="6.154" width="19" height="0.769"/><rect y="7.692" width="19" height="0.769"/><rect y="9.231" width="19" height="0.769"/></g><rect width="7.6" height="5.385" fill="#3c3b6e"/></svg><span class="codigo">EN</span></a>
+      <a href="/" lang="es" hreflang="es" aria-label="Español: Spanish streaming services"><svg viewBox="0 0 3 2" aria-hidden="true"><rect width="3" height="2" fill="#aa151b"/><rect y=".5" width="3" height="1" fill="#f1bf00"/></svg><span class="codigo">ES</span></a>
+      <a href="/en/" lang="en" hreflang="en" aria-current="page" aria-label="English: US streaming services"><svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="10" fill="#fff"/><g fill="#b22234"><rect y="0.0" width="19" height="0.769"/><rect y="1.538" width="19" height="0.769"/><rect y="3.077" width="19" height="0.769"/><rect y="4.615" width="19" height="0.769"/><rect y="6.154" width="19" height="0.769"/><rect y="7.692" width="19" height="0.769"/><rect y="9.231" width="19" height="0.769"/></g><rect width="7.6" height="5.385" fill="#3c3b6e"/></svg><span class="codigo">EN</span></a>
     </div>
   </header>
 
@@ -50,7 +50,7 @@
           <span class="palabra" style="--n:2">I</span>
           <span class="palabra acento" style="--n:3">watch?</span>
         </h1>
-        <p class="portada-apoyo">Tell us a movie or series you loved. Our Python engine compares its cast, director, genres and themes with the whole Netflix US catalog, and tells you what to watch now and why.</p>
+        <p class="portada-apoyo">Tell us a movie or series you loved. Our Python engine compares its cast, director, genres and themes with everything on Netflix, Prime Video, Disney+, HBO Max, Hulu and the other US services, and tells you what to watch now and why.</p>
 
         <form class="buscador" id="buscador" role="search" autocomplete="off">
           <label class="solo-lectores" for="entrada">A movie or series you liked</label>
@@ -86,6 +86,10 @@
             <button type="button" role="radio" aria-checked="false" data-tipo="p">Movies</button>
             <button type="button" role="radio" aria-checked="false" data-tipo="s">Series</button>
           </div>
+        </div>
+        <div class="plataformas" role="group" aria-labelledby="plataformas-titulo">
+          <p class="plataformas-titulo" id="plataformas-titulo">Your services</p>
+          <div class="plataformas-lista" id="plataformas"></div>
         </div>
         <div id="resultados" class="resultados"></div>
       </div>
@@ -174,7 +178,7 @@
           <div><dt>titles compared</dt><dd data-cuenta="0">—</dd></div>
           <div><dt>movies</dt><dd data-cuenta="0">—</dd></div>
           <div><dt>series</dt><dd data-cuenta="0">—</dd></div>
-          <div><dt>seconds to precompute it all</dt><dd data-cuenta="14">14</dd></div>
+          <div><dt>minutes to precompute it all</dt><dd data-cuenta="11">11</dd></div>
         </dl>
         </div>
       </div>
@@ -220,7 +224,7 @@
         </ul>
       </div>
       <div class="cierre-legal">
-        <p>Data and images from TMDB, availability from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB. Not affiliated with Netflix.</p>
+        <p>Data and images from TMDB, availability from JustWatch. This product uses the TMDB API but is not endorsed or certified by TMDB. Not affiliated with any streaming service.</p>
         <p id="actualizado">Catalog updated</p>
       </div>
     </div>

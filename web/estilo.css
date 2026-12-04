@@ -158,7 +158,7 @@ a { color: inherit; }
 }
 .barra nav a:hover { color: var(--texto); }
 .barra nav a:hover::after { transform: scaleX(1); transform-origin: left; }
-/* Selector de idioma: castellano (Netflix España) o inglés (Netflix USA) */
+/* Selector de idioma: castellano (plataformas de España) o inglés (plataformas de USA) */
 .idiomas {
   display: flex; gap: 2px; padding: 3px; flex: none;
   border: 1px solid var(--linea-fuerte); border-radius: 999px; background: rgb(255 255 255 / .04);
@@ -391,6 +391,43 @@ a { color: inherit; }
 }
 .filtro button[aria-checked="true"] { color: var(--fondo); }
 .filtro button:hover:not([aria-checked="true"]) { color: var(--texto); }
+
+/* Tus plataformas: se marcan las que tienes y las recomendaciones se quedan con esas */
+.plataformas {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e3);
+  margin: calc(var(--e6) * -1 + var(--e3)) 0 var(--e5);
+}
+.plataformas-titulo { margin: 0; font-size: var(--t-pequeno); font-weight: 600; color: var(--texto-2); }
+.plataformas-lista { display: flex; flex-wrap: wrap; gap: var(--e1); }
+.plataforma {
+  display: inline-flex; align-items: center; gap: .4375rem;
+  min-height: 2.5rem; padding: 0 1rem 0 .75rem;
+  border: 1px solid var(--linea-fuerte); border-radius: 999px;
+  background: none; color: var(--texto-3);
+  font-size: var(--t-pequeno); font-weight: 500;
+  transition: background-color .2s, border-color .2s, color .2s;
+}
+.plataforma::before {
+  content: ""; width: .875rem; height: .875rem; flex: none;
+  border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor;
+  transition: background-color .2s, box-shadow .2s;
+}
+.plataforma:hover { color: var(--texto); border-color: rgb(255 255 255 / .3); }
+.plataforma[aria-pressed="true"] { background: rgb(255 255 255 / .08); border-color: rgb(255 255 255 / .28); color: var(--texto); }
+.plataforma[aria-pressed="true"]::before {
+  background: var(--luz) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.5 7.2 6 9.6l4.6-5' fill='none' stroke='%2314110a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat;
+  box-shadow: none;
+}
+
+/* Dónde ver cada título */
+.donde { display: flex; flex-wrap: wrap; gap: .375rem; margin: var(--e1) 0 0; }
+.donde span {
+  padding: .1875rem .5625rem; border-radius: 999px;
+  background: rgb(255 255 255 / .08); box-shadow: inset 0 0 0 1px var(--linea);
+  font-size: .8125rem; font-weight: 500; color: var(--texto);
+}
+.donde-pequena { gap: .25rem; margin-top: .375rem; }
+.donde-pequena span { padding: .0625rem .4375rem; font-size: .75rem; color: var(--texto-2); }
 
 @media (max-width: 860px) {
   .mira-cabecera { grid-template-columns: auto 1fr; gap: var(--e3); }
