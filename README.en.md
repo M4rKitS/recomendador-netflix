@@ -1,18 +1,18 @@
-# 🍿 ¿Qué veo ahora? · A Netflix recommender built with Python
+# 🍿 ¿Qué veo ahora? · A film and series recommender built with Python
 
 [🇪🇸 Español](README.md) · **🇬🇧 English**
 
-**Tell it a film or series you loved, and it tells you what to watch now on Netflix Spain, and why.**
+**Tell it a film or series you loved, and it tells you what to watch now on your streaming services, and why.**
 
 *«¿Qué veo ahora?» is Spanish for "What should I watch now?", and the English site is called "What should I watch?". The site has a Spanish version
-(Netflix Spain) and an English one that uses the Netflix US catalogue.*
+(streaming services in Spain) and an English one that uses the US services.*
 
 [![Live site](https://img.shields.io/badge/live-queveoahora.pages.dev-ffd166?style=for-the-badge)](https://queveoahora.pages.dev)
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![Updates](https://img.shields.io/badge/catalogue-updates%20itself%20monthly-2ea44f?style=for-the-badge)
 
-👉 **Try it in English (Netflix US) at https://queveoahora.pages.dev/en/** · Spanish version
-(Netflix Spain): **https://queveoahora.pages.dev**
+👉 **Try it in English (US services) at https://queveoahora.pages.dev/en/** · Spanish version
+(services in Spain): **https://queveoahora.pages.dev**
 
 ![Home page: a wall of posters from the catalogue with the search box on top](docs/portada-en.jpg)
 
@@ -22,15 +22,19 @@ Portfolio project for the advanced Python module of the **Conquer Blocks Full St
 
 ## 🎯 The problem it solves
 
-We have all spent twenty minutes scrolling through Netflix without picking anything. This app
-starts from something you already know (a film or series you liked) and searches **the real,
-current Netflix Spain catalogue** (about 9,900 titles) for the ones most like it.
+We have all spent twenty minutes hopping from one streaming service to another without picking
+anything. This app starts from something you already know (a film or series you liked) and
+searches **the real, current catalogue of the main streaming services** for the ones most like
+it: about 48,000 titles on Netflix, Prime Video, Disney+, HBO Max, Hulu, Paramount+, Peacock,
+Apple TV+ and MGM+ in the US, and about 36,000 in Spain. You tick the services you have and it only
+recommends what you can watch.
 
 Every recommendation comes with:
 
 - an **affinity percentage**, with a scale that explains what it means;
 - the **concrete reasons**: same director, shared cast, shared themes or genres;
 - whether **audiences also recommend it** to people who watched your title, and its rating (★ 8.2);
+- **which services it is on**;
 - a detail card with the synopsis, cast and rating.
 
 It is a **hybrid recommender** written from scratch with `pandas`, `numpy`, `re` and `nltk`: it
@@ -44,14 +48,17 @@ them. No black boxes: the website shows live how it reached each decision.
 | ![Recommendations for Breaking Bad](docs/recomendaciones.jpg) | **Explained recommendations.** The closest match shown large, plus ten more with their affinity and reasons. Filter by films or series, and use any result as a new search. The page's ambient light takes on the colour of the poster you pick. |
 | ![The "How it decides" section with the affinity gauge](docs/como-decide.jpg) | **How it decides.** Lights up the groups (genres, themes, director, cast…) that your title and the top recommendation really share, and places your search on a gauge that explains how to read the percentage. |
 
+- 📺 **Your services**: tick the ones you subscribe to (remembered for next time) and the
+  recommendations and "Tonight" stick to what you can watch. Every title says which services
+  it is on.
 - 🔎 **Forgiving search**: case and accents don't matter, and it understands original or English
   titles ("Money Heist" finds «La casa de papel»).
-- 🌙 **"Tonight"**: drag a slider to the free time you have and it tells you how many films in the
-  catalogue you can watch in full, with the five most popular fanned out.
+- 🌙 **"Tonight"**: drag a slider to the free time you have and it tells you how many films on your
+  services you can watch in full, with the five most popular fanned out.
 - 🔗 **Shareable links**: `https://queveoahora.pages.dev/?t=Breaking Bad` opens that title's
   recommendations directly.
-- 🌍 **Two languages, two catalogues**: a flag switcher moves between the Spanish site (Netflix
-  Spain) and the English site (Netflix US, at `/en/`). Both run the same engine and the same code;
+- 🌍 **Two languages, two catalogues**: a flag switcher moves between the Spanish site (services
+  in Spain) and the English site (US services, at `/en/`). Both run the same engine and the same code;
   each has its own catalogue and recommendations.
 - 📱 **Designed for phones too**, usable from the keyboard and respectful of reduced-motion
   preferences.
@@ -79,9 +86,10 @@ flowchart LR
 
 **1. Real, current data.** The Netflix datasets on Kaggle stopped in 2021, so
 `descargar_catalogo.py` builds its own catalogue from the TMDb API, which knows what is on
-Netflix in each country thanks to JustWatch. For every title it downloads the synopsis, genres,
-keywords, country, cast, director (or creators, for series), age rating, score and the TMDb
-community's recommendations, all in a single request per title. It runs
+each service in each country thanks to JustWatch. For every title it downloads the synopsis,
+genres, keywords, country, cast, director (or creators, for series), age rating, score, the TMDb
+community's recommendations and **which services stream it with a subscription** (rentals and
+purchases don't count), all in a single request per title. It runs
 several requests in parallel (`concurrent.futures`) and retries on failure. When there is no
 Spanish synopsis it falls back to English, and titles in other scripts (오징어 게임) are replaced
 by their English title.
@@ -143,8 +151,13 @@ The weights live in the `PESOS` dictionary in `recomendador.py` and can be tuned
 
 - **Plain HTML, CSS and JavaScript**, with no frameworks or dependencies.
 - **No server.** Cloudflare Pages does not run Python, so `exportar_web.py` precomputes the
-  recommendations for all ~9,900 titles in about 15 seconds. They are saved as JSON (the
-  catalogue plus 99 chunks of cards) and the site only downloads the chunk it needs.
+  recommendations for the ~48,000 US titles in about 11 minutes (and the ~36,000 in Spain in
+  about 8). They are saved as JSON (the catalogue plus one chunk of cards per 50 titles) and the
+  site only downloads the chunk it needs, about 110 KB compressed.
+- **Filtering by service without losing a recommendation.** Every list stores the best matches in
+  the whole catalogue plus the best on each service: the best among the services you tick are
+  always among the best on their own service, so the site only has to filter. Titles with
+  fewer than 10 votes can be searched but are never recommended.
 - **Cinema-style design**: a 3D wall of posters on the home page, ambient light that takes on the
   colour of the chosen poster, a gauge animated with CSS `@property`, and scroll-in reveals with
   `IntersectionObserver`.
@@ -158,10 +171,10 @@ The weights live in the `PESOS` dictionary in `recomendador.py` and can be tuned
 manually from the *Actions* tab:
 
 1. Installs the dependencies and runs the engine's **tests**.
-2. Downloads the current Netflix Spain (in Spanish) and Netflix US (in English) catalogues.
-3. **Checks each one is complete** with `comprobar_catalogo.py`: if it has fewer than 5,000 titles or
-   5 % fewer than the last published one (TMDb sometimes returns a partial catalogue), nothing
-   is published and the site stays as it was. Manual runs can tick "force".
+2. Downloads the current catalogues of the services in Spain (in Spanish) and the US (in English).
+3. **Checks each one is complete** with `comprobar_catalogo.py`: if it has fewer than 5,000 titles,
+   5 % fewer than the last published one (TMDb sometimes returns a partial catalogue) or a
+   service has come back almost empty, nothing is published and the site stays as it was. Manual runs can tick "force".
 4. Precomputes every recommendation for both catalogues.
 5. Publishes to **Cloudflare Pages** with Wrangler.
 6. Records the date in [`ULTIMA_ACTUALIZACION.md`](ULTIMA_ACTUALIZACION.md) with a small commit.
@@ -205,8 +218,8 @@ request a key under [Settings → API](https://www.themoviedb.org/settings/api),
 `.env.example` to `.env` and paste it into `TMDB_API_KEY`. The `.env` file is never pushed to GitHub.
 
 ```bash
-python descargar_catalogo.py      # downloads the Netflix Spain catalogue (a few minutes)
-python descargar_catalogo.py --pais US --idioma en-US   # the Netflix US one, in English
+python descargar_catalogo.py      # downloads the catalogue of the services in Spain
+python descargar_catalogo.py --pais US --idioma en-US   # the US one, in English
 python app.py                     # desktop app
 python recomendador.py "La casa de papel"   # quick test in the terminal
 ```
@@ -215,7 +228,7 @@ For the website:
 
 ```bash
 python exportar_web.py                          # precomputes the recommendations into web/datos/es/
-python exportar_web.py --pais US                # and the Netflix US ones into web/datos/us/
+python exportar_web.py --pais US                # and the US ones into web/datos/us/
 python -m http.server 8000 --directory web      # then open http://localhost:8000
 ```
 
@@ -229,7 +242,7 @@ python -m http.server 8000 --directory web      # then open http://localhost:800
 python -m unittest discover -s tests -t .
 ```
 
-36 tests that need no network or key. They use small CSVs with made-up titles (one in Kaggle's
+39 tests that need no network or key. They use small CSVs with made-up titles (one in Kaggle's
 format and one in TMDb's) and a fake TMDb client for the downloader.
 
 ## 📁 Structure
@@ -237,12 +250,12 @@ format and one in TMDb's) and a fake TMDb client for the downloader.
 ```
 .
 ├── recomendador.py         # Data loading and recommendation engine
-├── descargar_catalogo.py   # Downloads the current Netflix catalogue from TMDb
+├── descargar_catalogo.py   # Downloads the current streaming catalogue from TMDb
 ├── exportar_web.py         # Precomputes the recommendations as JSON for the site
 ├── comprobar_catalogo.py   # Stops publishing if the downloaded catalogue is incomplete
 ├── app.py                  # Desktop app with tkinter
 ├── web/                    # The public site (index.html, estilo.css, app.js, favicon.svg)
-│   └── en/                 # The English version (Netflix US), sharing app.js and estilo.css
+│   └── en/                 # The English version (US services), sharing app.js and estilo.css
 ├── tests/                  # Unit tests and sample CSVs
 ├── docs/                   # Screenshots for this README
 ├── .github/workflows/      # Automatic update and publishing
@@ -257,6 +270,6 @@ The code and comments are in Spanish, as the project was built for a Spanish-spe
 - Data and images from [TMDb](https://www.themoviedb.org/). Availability by country:
   [JustWatch](https://www.justwatch.com/).
 - *This product uses the TMDb API but is not endorsed or certified by TMDb.*
-- An educational project, not affiliated with or endorsed by Netflix.
+- An educational project, not affiliated with or endorsed by any streaming service.
 
 Made by **Marcos** ([@M4rKitS](https://github.com/M4rKitS)) during the Conquer Blocks Full Stack Master's.

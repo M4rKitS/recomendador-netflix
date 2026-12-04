@@ -1,14 +1,14 @@
-# 🍿 ¿Qué veo ahora? · Recomendador de Netflix con Python
+# 🍿 ¿Qué veo ahora? · Recomendador de películas y series con Python
 
 **🇪🇸 Español** · [🇬🇧 English](README.en.md)
 
-**Dime una película o serie que te encantó y te digo qué ver ahora en Netflix España, y por qué.**
+**Dime una película o serie que te encantó y te digo qué ver ahora en tus plataformas de streaming, y por qué.**
 
 [![Web en línea](https://img.shields.io/badge/web-queveoahora.pages.dev-ffd166?style=for-the-badge)](https://queveoahora.pages.dev)
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![Actualización](https://img.shields.io/badge/cat%C3%A1logo-se%20actualiza%20solo%20cada%20mes-2ea44f?style=for-the-badge)
 
-👉 **Pruébala en https://queveoahora.pages.dev** · versión en inglés con el catálogo de Netflix USA:
+👉 **Pruébala en https://queveoahora.pages.dev** · versión en inglés con las plataformas de USA:
 **https://queveoahora.pages.dev/en/**
 
 ![Portada de la web: una pared de carteles del catálogo con el buscador encima](docs/portada.jpg)
@@ -19,15 +19,18 @@ Proyecto de portfolio del módulo de Python avanzado del **Máster Full Stack de
 
 ## 🎯 Qué problema resuelve
 
-Todos hemos pasado veinte minutos bajando por Netflix sin decidirnos por nada. Esta app parte
-de algo que ya sabes (una película o serie que te gustó) y busca en **el catálogo real y actual
-de Netflix España** (unos 9.900 títulos) los que más se le parecen.
+Todos hemos pasado veinte minutos saltando de una plataforma a otra sin decidirnos por nada.
+Esta app parte de algo que ya sabes (una película o serie que te gustó) y busca en **el catálogo
+real y actual de las plataformas de España** (unos 36.000 títulos de Netflix, Prime Video,
+Disney+, HBO Max, Movistar Plus+, Filmin, SkyShowtime, Apple TV+ y MGM+) los que más se le parecen.
+Marcas las plataformas que tienes y solo te recomienda lo que puedes ver.
 
 Cada recomendación lleva:
 
 - un **porcentaje de afinidad** con una escala que explica qué significa;
 - los **motivos concretos**: mismo director, actores en común, temas o géneros compartidos;
 - si **el público también la recomienda** a quien vio tu título, y su nota (★ 8,2);
+- **en qué plataformas está**;
 - su ficha con sinopsis, reparto y nota.
 
 Es un **recomendador híbrido** escrito desde cero con `pandas`, `numpy`, `re` y `nltk`: primero
@@ -41,14 +44,18 @@ gente para ordenarlos. Sin cajas negras: la web enseña en directo cómo ha deci
 | ![Recomendaciones para Breaking Bad](docs/recomendaciones.jpg) | **Recomendaciones explicadas.** La más parecida en grande y diez más con su afinidad y sus motivos. Se pueden filtrar por películas o series, y cada resultado sirve como nueva búsqueda. La luz ambiente de la página toma el color del cartel que eliges. |
 | ![Sección Cómo decide con el medidor de afinidad](docs/como-decide.jpg) | **Cómo decide.** Ilumina los grupos (géneros, temas, dirección, reparto…) en los que coinciden de verdad tu título y la primera recomendación, y sitúa tu búsqueda en un medidor que explica cómo leer el porcentaje. |
 
+- 📺 **Tus plataformas**: marcas las que tienes contratadas (se recuerdan para la próxima vez) y
+  las recomendaciones y «Esta noche» se quedan con lo que puedes ver. Cada título dice en qué
+  plataformas está.
 - 🔎 **Buscador tolerante**: no importan mayúsculas ni acentos, y entiende el título original o
   el inglés («Money Heist» encuentra «La casa de papel»).
 - 🌙 **«Esta noche»**: mueves una barra con el tiempo libre que tienes y te dice cuántas películas
-  del catálogo te da tiempo a ver, con las cinco más populares en abanico.
+  de tus plataformas te da tiempo a ver, con las cinco más populares en abanico.
 - 🔗 **Enlaces para compartir**: `https://queveoahora.pages.dev/?t=Breaking Bad` abre directamente
   las recomendaciones de ese título.
 - 🌍 **Dos idiomas, dos catálogos**: un selector con banderas cambia entre la web en castellano
-  (Netflix España) y la web en inglés (Netflix USA, en `/en/`). Las dos usan el mismo motor y el
+  (plataformas de España) y la web en inglés (plataformas de USA, en `/en/`: Netflix, Prime Video,
+  Disney+, HBO Max, Hulu, Paramount+, Peacock, Apple TV+ y MGM+). Las dos usan el mismo motor y el
   mismo código; cada una tiene su catálogo y sus recomendaciones.
 - 📱 **Pensada también para el móvil**, accesible con teclado y respetuosa con quien prefiere
   menos animaciones.
@@ -75,10 +82,11 @@ flowchart LR
 ### ⚙️ Backend: el motor en Python
 
 **1. Datos reales y actuales.** Los datasets de Netflix de Kaggle se quedaron en 2021, así que
-`descargar_catalogo.py` genera su propio catálogo con la API de TMDb, que sabe qué hay en
-Netflix en cada país gracias a JustWatch. De cada título descarga sinopsis, géneros, palabras
-clave, país, reparto, dirección (o creadores, en las series), clasificación por edades, nota
-y las recomendaciones de la comunidad de TMDb, todo en una sola petición por título.
+`descargar_catalogo.py` genera su propio catálogo con la API de TMDb, que sabe qué hay en cada
+plataforma y país gracias a JustWatch. De cada título descarga sinopsis, géneros, palabras
+clave, país, reparto, dirección (o creadores, en las series), clasificación por edades, nota,
+las recomendaciones de la comunidad de TMDb y **en qué plataformas se puede ver con
+suscripción** (no cuenta el alquiler ni la compra), todo en una sola petición por título.
 Usa varias peticiones en paralelo (`concurrent.futures`) y reintentos. Si falta la sinopsis en
 castellano usa la inglesa, y los títulos en otros alfabetos (오징어 게임) se cambian por su
 título en inglés.
@@ -140,8 +148,13 @@ Los pesos están en el diccionario `PESOS` de `recomendador.py` y se pueden ajus
 
 - **HTML, CSS y JavaScript puros**, sin frameworks ni dependencias.
 - **Sin servidor.** Cloudflare Pages no ejecuta Python, así que `exportar_web.py` precalcula
-  las recomendaciones de los ~9.900 títulos en unos 15 segundos. Las guarda en JSON (el
-  catálogo más 99 bloques de fichas) y la web solo descarga el bloque que necesita.
+  las recomendaciones de los ~36.000 títulos de España en unos 8 minutos (y los ~48.000 de USA
+  en unos 11). Las guarda en JSON (el catálogo más un bloque de fichas por cada 50 títulos) y la
+  web solo descarga el bloque que necesita, unos 110 KB comprimido.
+- **Filtrar por plataformas sin perder ninguna recomendación.** Cada lista guarda las mejores de
+  todo el catálogo y, además, las mejores de cada plataforma: las mejores entre las plataformas
+  que marques siempre están entre las mejores de su propia plataforma. La web solo filtra. Los
+  títulos con menos de 10 votos se pueden buscar, pero no se recomiendan.
 - **Diseño de sala de cine**: pared de carteles en 3D en la portada, luz ambiente que toma el
   color del cartel elegido, medidor animado con `@property` de CSS y entradas al hacer scroll
   con `IntersectionObserver`.
@@ -155,10 +168,10 @@ Los pesos están en el diccionario `PESOS` de `recomendador.py` y se pueden ajus
 desde la pestaña *Actions*:
 
 1. Instala las dependencias y pasa las **pruebas** del motor.
-2. Descarga los catálogos actuales de Netflix España (en castellano) y Netflix USA (en inglés).
-3. **Comprueba que cada uno está completo** con `comprobar_catalogo.py`: si tiene menos de 5.000 títulos
-   o un 5 % menos que el último publicado (TMDb a veces devuelve el catálogo a medias), no
-   publica nada y la web se queda como estaba. Al lanzarlo a mano se puede marcar «forzar».
+2. Descarga los catálogos actuales de las plataformas de España (en castellano) y de USA (en inglés).
+3. **Comprueba que cada uno está completo** con `comprobar_catalogo.py`: si tiene menos de 5.000 títulos,
+   un 5 % menos que el último publicado (TMDb a veces devuelve el catálogo a medias) o alguna
+   plataforma se ha quedado casi vacía, no publica nada y la web se queda como estaba. Al lanzarlo a mano se puede marcar «forzar».
 4. Precalcula todas las recomendaciones de los dos catálogos.
 5. Publica en **Cloudflare Pages** con Wrangler.
 6. Anota la fecha en [`ULTIMA_ACTUALIZACION.md`](ULTIMA_ACTUALIZACION.md) con un pequeño commit.
@@ -202,8 +215,8 @@ pide una clave en [Ajustes → API](https://www.themoviedb.org/settings/api), co
 como `.env` y pégala en `TMDB_API_KEY`. El `.env` nunca se sube a GitHub.
 
 ```bash
-python descargar_catalogo.py      # descarga el catálogo de Netflix España (unos minutos)
-python descargar_catalogo.py --pais US --idioma en-US   # el de Netflix USA, en inglés
+python descargar_catalogo.py      # descarga el catálogo de las plataformas de España
+python descargar_catalogo.py --pais US --idioma en-US   # el de las plataformas de USA, en inglés
 python app.py                     # app de escritorio
 python recomendador.py "La casa de papel"   # prueba rápida en la terminal
 ```
@@ -212,7 +225,7 @@ Para la web:
 
 ```bash
 python exportar_web.py                          # precalcula las recomendaciones en web/datos/es/
-python exportar_web.py --pais US                # y las de Netflix USA en web/datos/us/
+python exportar_web.py --pais US                # y las de USA en web/datos/us/
 python -m http.server 8000 --directory web      # y abre http://localhost:8000
 ```
 
@@ -226,7 +239,7 @@ python -m http.server 8000 --directory web      # y abre http://localhost:8000
 python -m unittest discover -s tests -t .
 ```
 
-36 pruebas que no necesitan red ni clave. Usan CSV pequeños con títulos inventados (uno con el
+39 pruebas que no necesitan red ni clave. Usan CSV pequeños con títulos inventados (uno con el
 formato de Kaggle y otro con el de TMDb) y un cliente de TMDb falso para el descargador.
 
 ## 📁 Estructura
@@ -234,12 +247,12 @@ formato de Kaggle y otro con el de TMDb) y un cliente de TMDb falso para el desc
 ```
 .
 ├── recomendador.py         # Carga de datos y motor de recomendación
-├── descargar_catalogo.py   # Descarga el catálogo actual de Netflix desde TMDb
+├── descargar_catalogo.py   # Descarga el catálogo actual de las plataformas desde TMDb
 ├── exportar_web.py         # Precalcula las recomendaciones en JSON para la web
 ├── comprobar_catalogo.py   # Para la publicación si el catálogo descargado está incompleto
 ├── app.py                  # App de escritorio con tkinter
 ├── web/                    # La web pública (index.html, estilo.css, app.js, favicon.svg)
-│   └── en/                 # La versión en inglés (Netflix USA), con el mismo app.js y estilo.css
+│   └── en/                 # La versión en inglés (plataformas de USA), con el mismo app.js y estilo.css
 ├── tests/                  # Pruebas unitarias y CSV de ejemplo
 ├── docs/                   # Capturas de este README
 ├── .github/workflows/      # Actualización y publicación automática
@@ -252,6 +265,6 @@ formato de Kaggle y otro con el de TMDb) y un cliente de TMDb falso para el desc
 - Datos e imágenes de [TMDb](https://www.themoviedb.org/). Disponibilidad por país:
   [JustWatch](https://www.justwatch.com/).
 - *Este producto usa la API de TMDb, pero no está avalado ni certificado por TMDb.*
-- Proyecto educativo sin relación con Netflix: no está afiliado a Netflix ni avalado por Netflix.
+- Proyecto educativo: no está afiliado a ninguna plataforma de streaming ni avalado por ellas.
 
 Hecho por **Marcos** ([@M4rKitS](https://github.com/M4rKitS)) en el Máster Full Stack de Conquer Blocks.
