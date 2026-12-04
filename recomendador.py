@@ -1,4 +1,4 @@
-"""Motor de recomendación de Netflix híbrido: contenido + opinión del público.
+"""Motor de recomendación de películas y series híbrido: contenido + opinión del público.
 
 Cada título se describe con un conjunto de "características" (géneros, director,
 reparto, país, clasificación, tipo y palabras clave de la sinopsis). Dos títulos
@@ -71,6 +71,7 @@ ALIAS_COLUMNAS = {
     "tmdb_id": ["tmdb_id"],
     "cartel": ["poster"],
     "fondo": ["backdrop"],
+    "plataformas": ["platforms"],  # "netflix max": dónde se puede ver
 }
 
 # Listas mínimas por si no se ha descargado el corpus de stopwords de NLTK.
@@ -478,14 +479,15 @@ def _dividir(a, b):
 
 
 def buscar_csv(carpeta, pais="es"):
-    """CSV que usará la aplicación: el catálogo de Netflix del país (España por defecto),
-    si no, el catálogo de TMDb más reciente o cualquier otro CSV de la carpeta data/
-    (p. ej. el dataset de Kaggle)."""
+    """CSV que usará la aplicación: el catálogo del país (España por defecto); si no, el
+    catálogo de TMDb más reciente o cualquier otro CSV de la carpeta data/ (p. ej. el
+    dataset de Kaggle). catalogo_netflix_<pais>.csv es el nombre antiguo, solo de Netflix."""
     carpeta = Path(carpeta)
-    if (carpeta / f"catalogo_netflix_{pais}.csv").exists():
-        return carpeta / f"catalogo_netflix_{pais}.csv"
+    for nombre in (f"catalogo_{pais}.csv", f"catalogo_netflix_{pais}.csv"):
+        if (carpeta / nombre).exists():
+            return carpeta / nombre
     por_fecha = lambda rutas: sorted(rutas, key=lambda r: r.stat().st_mtime, reverse=True)
-    csvs = por_fecha(carpeta.glob("catalogo_netflix_*.csv")) or por_fecha(carpeta.glob("*.csv"))
+    csvs = por_fecha(carpeta.glob("catalogo_*.csv")) or por_fecha(carpeta.glob("*.csv"))
     return csvs[0] if csvs else None
 
 
@@ -495,7 +497,7 @@ if __name__ == "__main__":
 
     ruta = buscar_csv(Path(__file__).parent / "data")
     if not ruta:
-        sys.exit("Pon el CSV del dataset de Netflix en la carpeta data/.")
+        sys.exit("Descarga el catálogo con descargar_catalogo.py o pon un CSV en la carpeta data/.")
     motor = Recomendador.desde_csv(ruta)
     titulo = " ".join(sys.argv[1:]) or motor.datos.at[0, "titulo"]
     for r in motor.recomendar(titulo):

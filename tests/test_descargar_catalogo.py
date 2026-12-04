@@ -1,7 +1,9 @@
 """Pruebas del script de descarga con un cliente falso (sin red ni clave de TMDb)."""
 import unittest
 
-from descargar_catalogo import es_alfabeto_latino, ficha_pelicula, ficha_serie, ids_en_netflix, texto_temporadas
+from descargar_catalogo import (
+    es_alfabeto_latino, ficha_pelicula, ficha_serie, ids_en_plataformas, plataformas_de, texto_temporadas,
+)
 
 PELICULA = {
     "id": 10, "title": "La deriva", "original_title": "Space Drift", "overview": "Astronautas en órbita.",
@@ -17,6 +19,11 @@ PELICULA = {
         {"iso_639_1": "en", "iso_3166_1": "GB", "data": {"title": "Space Drift (UK)", "overview": ""}},
         {"iso_639_1": "en", "iso_3166_1": "US", "data": {"title": "Space Drift", "overview": "Astronauts."}},
     ]},
+    "watch/providers": {"results": {
+        # Netflix con anuncios (1796) cuenta como Netflix; en Prime Video (119) solo se alquila.
+        "ES": {"flatrate": [{"provider_id": 1796}, {"provider_id": 1899}], "rent": [{"provider_id": 119}]},
+        "US": {"flatrate": [{"provider_id": 15}]},
+    }},
     "release_dates": {"results": [
         {"iso_3166_1": "US", "release_dates": [{"certification": "PG-13"}]},
         {"iso_3166_1": "ES", "release_dates": [{"certification": ""}, {"certification": "12"}]},
@@ -63,6 +70,12 @@ class TestDescarga(unittest.TestCase):
         self.assertEqual(f["english_title"], "Space Drift")  # prefiere la traducción de EE. UU.
         self.assertEqual(f["description"], "Astronautas en órbita.")  # la española no se toca
 
+    def test_plataformas_solo_con_suscripcion(self):
+        self.assertEqual(plataformas_de(PELICULA, "ES"), "netflix max")
+        self.assertEqual(plataformas_de(PELICULA, "US"), "hulu")
+        self.assertEqual(plataformas_de(PELICULA, "FR"), "")
+        self.assertEqual(ficha_pelicula(ClienteFalso(), 10, "ES")["platforms"], "netflix max")
+
     def test_ficha_serie_usa_creadores_y_pais_de_origen(self):
         f = ficha_serie(ClienteFalso(), 20, "ES")
         # Título en coreano y sin sinopsis en castellano: se usa la versión inglesa.
@@ -92,7 +105,7 @@ class TestDescarga(unittest.TestCase):
         self.assertIsNone(ficha_pelicula(ClienteFalso(), 999, "ES"))
 
     def test_recorre_todas_las_paginas_sin_duplicados(self):
-        ids = ids_en_netflix(ClienteFalso(paginas=3), "movie", "ES")
+        ids = ids_en_plataformas(ClienteFalso(paginas=3), "movie", "ES")
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(len(ids), 9)  # 3 páginas × 3 ids; el 100 repetido cuenta una vez
 

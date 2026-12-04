@@ -1,17 +1,18 @@
-"""Descarga el catálogo actual de Netflix de un país usando la API de TMDb.
+"""Descarga el catálogo actual de las plataformas de streaming de un país con la API de TMDb.
 
 TMDb (The Movie Database) sabe qué títulos están disponibles en cada plataforma y país
 (datos de JustWatch). Este script:
 
-1. Pide a TMDb todas las películas y series disponibles hoy en Netflix en el país elegido.
-2. Descarga la ficha de cada una: sinopsis, géneros, país, reparto, director, nota...
-   y las recomendaciones del público de TMDb («a quien le gustó esto también le gustó...»).
-3. Lo guarda todo en data/catalogo_netflix_<pais>.csv, listo para el recomendador.
+1. Pide a TMDb todas las películas y series que hoy se pueden ver con suscripción en las
+   plataformas principales del país (Netflix, Prime Video, Disney+, HBO Max...).
+2. Descarga la ficha de cada una: sinopsis, géneros, país, reparto, director, nota, en qué
+   plataformas está y las recomendaciones del público de TMDb («a quien le gustó esto
+   también le gustó...»).
+3. Lo guarda todo en data/catalogo_<pais>.csv, listo para el recomendador.
 
 Uso:
-    python descargar_catalogo.py            # Netflix España
-    python descargar_catalogo.py --pais MX  # Netflix México
-    python descargar_catalogo.py --pais US --idioma en-US  # Netflix USA, en inglés (web /en/)
+    python descargar_catalogo.py            # España
+    python descargar_catalogo.py --pais US --idioma en-US  # USA, en inglés (web /en/)
 
 Necesita una clave de la API de TMDb en el archivo .env (ver .env.example).
 """
@@ -30,7 +31,33 @@ from datetime import date
 from pathlib import Path
 
 API = "https://api.themoviedb.org/3"
-NETFLIX = 8  # identificador de Netflix como plataforma en TMDb
+# Plataformas principales de cada país: (clave, nombre, ids en TMDb). Algunas tienen varios
+# ids (el plan con anuncios, Movistar Plus+ y su «Ficción Total»…) y cuentan como una sola.
+PLATAFORMAS = {
+    "ES": [
+        ("netflix", "Netflix", (8, 1796)),
+        ("prime", "Prime Video", (119, 2100)),
+        ("disney", "Disney+", (337,)),
+        ("max", "HBO Max", (1899,)),
+        ("movistar", "Movistar Plus+", (2241, 149)),
+        ("filmin", "Filmin", (63, 64)),
+        ("skyshowtime", "SkyShowtime", (1773,)),
+        ("apple", "Apple TV+", (350,)),
+        # Canal de pago aparte dentro de Prime Video: no entra con la suscripción normal.
+        ("mgm", "MGM+", (2141,)),
+    ],
+    "US": [
+        ("netflix", "Netflix", (8, 1796, 175)),
+        ("prime", "Prime Video", (9, 2100)),
+        ("disney", "Disney+", (337,)),
+        ("max", "HBO Max", (1899,)),
+        ("hulu", "Hulu", (15,)),
+        ("paramount", "Paramount+", (2303, 2616, 531)),
+        ("peacock", "Peacock", (386, 387)),
+        ("apple", "Apple TV+", (350,)),
+        ("mgm", "MGM+", (34, 583, 636)),  # suelto, como canal de Prime Video o de Roku
+    ],
+}
 CARPETA = Path(__file__).parent
 MAX_ACTORES = 8
 HILOS = 8  # peticiones en paralelo (TMDb permite unas 40 por segundo)
@@ -38,7 +65,7 @@ HILOS = 8  # peticiones en paralelo (TMDb permite unas 40 por segundo)
 COLUMNAS = [
     "tmdb_id", "title", "original_title", "english_title", "content_type", "description",
     "director", "genres", "keywords", "cast", "country", "rating", "tmdb_score", "votes",
-    "release_year", "duration", "popularity", "poster", "backdrop", "recommendations",
+    "release_year", "duration", "popularity", "poster", "backdrop", "recommendations", "platforms",
 ]
 
 
@@ -103,16 +130,23 @@ class ClienteTMDb:
 # Descarga
 # --------------------------------------------------------------------------- #
 
-def ids_en_netflix(cliente, tipo, pais):
-    """Todos los ids de películas ('movie') o series ('tv') disponibles en Netflix en el país.
+def plataformas_del_pais(pais):
+    return PLATAFORMAS.get(pais, PLATAFORMAS["ES"][:1])  # en otros países, solo Netflix
+
+
+def ids_en_plataformas(cliente, tipo, pais):
+    """Todos los ids de películas ('movie') o series ('tv') con suscripción en las plataformas del país.
 
     /discover devuelve como mucho 500 páginas, así que si hiciera falta se trocea por año.
+    Es un primer filtro amplio: en qué plataformas está de verdad lo dice luego la ficha.
     """
+    proveedores = "|".join(str(i) for _, _, ids in plataformas_del_pais(pais) for i in ids)  # | = «o»
+
     def recorrer(**filtros):
         ids, pagina, total = [], 1, 1
         while pagina <= min(total, 500):
             datos = cliente.get(
-                f"/discover/{tipo}", watch_region=pais, with_watch_providers=NETFLIX,
+                f"/discover/{tipo}", watch_region=pais, with_watch_providers=proveedores,
                 with_watch_monetization_types="flatrate", sort_by="popularity.desc",
                 page=pagina, **filtros,
             )
@@ -124,10 +158,22 @@ def ids_en_netflix(cliente, tipo, pais):
     ids, total = recorrer()
     if total > 500:
         campo = "primary_release_date" if tipo == "movie" else "first_air_date"
-        ids = []
-        for anio in range(1900, date.today().year + 2):
-            ids += recorrer(**{f"{campo}.gte": f"{anio}-01-01", f"{campo}.lte": f"{anio}-12-31"})[0]
+        anios = range(1900, date.today().year + 2)
+        with ThreadPoolExecutor(HILOS) as hilos:  # un año por hilo: con varias plataformas son miles de páginas
+            por_anio = hilos.map(lambda anio: recorrer(**{f"{campo}.gte": f"{anio}-01-01", f"{campo}.lte": f"{anio}-12-31"})[0], anios)
+            ids = [i for lista in por_anio for i in lista]
     return list(dict.fromkeys(ids))  # sin duplicados, en el mismo orden
+
+
+def plataformas_de(ficha, pais):
+    """Claves de las plataformas del país donde el título está con suscripción: 'netflix max'.
+
+    Sale de los datos de JustWatch que TMDb añade a la ficha (watch/providers). Solo cuenta
+    la suscripción ('flatrate'), no el alquiler ni la compra.
+    """
+    ofertas = ((ficha.get("watch/providers") or {}).get("results") or {}).get(pais) or {}
+    ids = {p.get("provider_id") for p in ofertas.get("flatrate", [])}
+    return " ".join(clave for clave, _, propios in plataformas_del_pais(pais) if ids & set(propios))
 
 
 def nombres(lista, clave="name"):
@@ -167,15 +213,16 @@ def recomendaciones_publico(ficha):
     """Ids de TMDb que su comunidad recomienda a quien le gustó este título, en orden.
 
     Son del mismo tipo (películas para una película, series para una serie) y pueden no
-    estar en Netflix: el recomendador se queda solo con las que están en el catálogo.
+    estar en el catálogo: el recomendador se queda solo con las que están en el catálogo.
     """
     resultados = (ficha.get("recommendations") or {}).get("results", [])
     return " ".join(str(r["id"]) for r in resultados if r.get("id"))
 
 
-def imagenes(ficha):
-    """Rutas del cartel y la imagen de fondo en el CDN de TMDb, y su popularidad actual."""
+def imagenes(ficha, pais="ES"):
+    """Rutas del cartel y la imagen de fondo en el CDN de TMDb, popularidad y plataformas."""
     return {
+        "platforms": plataformas_de(ficha, pais),
         "popularity": round(ficha.get("popularity") or 0, 2),
         "recommendations": recomendaciones_publico(ficha),
         "poster": ficha.get("poster_path") or "",
@@ -209,7 +256,7 @@ def clasificacion_serie(ficha, pais):
 
 
 def ficha_pelicula(cliente, tmdb_id, pais):
-    f = cliente.get(f"/movie/{tmdb_id}", append_to_response="credits,release_dates,keywords,translations,recommendations")
+    f = cliente.get(f"/movie/{tmdb_id}", append_to_response="credits,release_dates,keywords,translations,recommendations,watch/providers")
     if not f:
         return None
     equipo = f.get("credits", {})
@@ -231,12 +278,12 @@ def ficha_pelicula(cliente, tmdb_id, pais):
         "votes": f.get("vote_count", 0),
         "release_year": (f.get("release_date") or "")[:4],
         "duration": f"{f['runtime']} min" if f.get("runtime") else "",
-        **imagenes(f),
+        **imagenes(f, pais),
     }, f)
 
 
 def ficha_serie(cliente, tmdb_id, pais):
-    f = cliente.get(f"/tv/{tmdb_id}", append_to_response="aggregate_credits,content_ratings,keywords,translations,recommendations")
+    f = cliente.get(f"/tv/{tmdb_id}", append_to_response="aggregate_credits,content_ratings,keywords,translations,recommendations,watch/providers")
     if not f:
         return None
     temporadas = f.get("number_of_seasons") or 0
@@ -257,7 +304,7 @@ def ficha_serie(cliente, tmdb_id, pais):
         "votes": f.get("vote_count", 0),
         "release_year": (f.get("first_air_date") or "")[:4],
         "duration": texto_temporadas(temporadas, getattr(cliente, "idioma", "es-ES")),
-        **imagenes(f),
+        **imagenes(f, pais),
     }, f)
 
 
@@ -268,7 +315,8 @@ def descargar_fichas(cliente, tipo, ids, pais):
         tareas = [hilos.submit(funcion, cliente, i, pais) for i in ids]
         for n, tarea in enumerate(as_completed(tareas), 1):
             ficha = tarea.result()
-            if ficha and ficha["title"]:
+            # Sin plataforma: /discover lo dio por bueno, pero solo se alquila o se compra.
+            if ficha and ficha["title"] and ficha["platforms"]:
                 fichas.append(ficha)
             if n % 100 == 0 or n == len(ids):
                 print(f"\r  fichas: {n}/{len(ids)}", end="", flush=True)
@@ -285,13 +333,17 @@ def main():
 
     cliente = ClienteTMDb(leer_clave(), args.idioma)
     filas = []
+    nombres_plataformas = ", ".join(nombre for _, nombre, _ in plataformas_del_pais(pais))
     for tipo, nombre in (("movie", "películas"), ("tv", "series")):
-        print(f"Buscando {nombre} en Netflix {pais}…")
-        ids = ids_en_netflix(cliente, tipo, pais)
+        print(f"Buscando {nombre} en {nombres_plataformas} ({pais})…")
+        ids = ids_en_plataformas(cliente, tipo, pais)
         print(f"  {len(ids)} {nombre}")
         filas += descargar_fichas(cliente, tipo, ids, pais)
 
-    salida = CARPETA / "data" / f"catalogo_netflix_{pais.lower()}.csv"
+    for clave, nombre, _ in plataformas_del_pais(pais):
+        print(f"  {nombre}: {sum(clave in f['platforms'].split() for f in filas)} títulos")
+
+    salida = CARPETA / "data" / f"catalogo_{pais.lower()}.csv"
     salida.parent.mkdir(exist_ok=True)
     with open(salida, "w", newline="", encoding="utf-8") as archivo:
         escritor = csv.DictWriter(archivo, fieldnames=COLUMNAS)
