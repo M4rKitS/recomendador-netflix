@@ -1,6 +1,6 @@
-# Actualiza la web cada mes: descarga los catálogos actuales de Netflix España (web en
-# castellano) y Netflix USA (web en inglés, en /en/) desde TMDb, recalcula todas las
-# recomendaciones con el motor en Python y publica en Cloudflare Pages.
+# Actualiza la web cada mes: descarga desde TMDb los catálogos actuales de las plataformas
+# principales de España (web en castellano) y de USA (web en inglés, en /en/), recalcula
+# todas las recomendaciones con el motor en Python y publica en Cloudflare Pages.
 #
 # Secretos necesarios (Settings → Secrets and variables → Actions):
 #   TMDB_API_KEY            clave o token de lectura de la API de TMDb
@@ -35,7 +35,7 @@ concurrency:
 jobs:
   actualizar:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 240   # ocho plataformas por país: la descarga tarda bastante más que solo Netflix
 
     steps:
       - uses: actions/checkout@v5
@@ -62,7 +62,8 @@ jobs:
 
       - name: Comprobar que los catálogos están completos
         # Si TMDb falla a medias, mejor no publicar que publicar un catálogo cojo: la web se
-        # queda como estaba. Para si hay menos de 5.000 títulos o un 5 % menos que la última vez.
+        # queda como estaba. Para si hay menos de 5.000 títulos, un 5 % menos que la última vez
+        # o alguna plataforma se ha quedado casi vacía.
         run: |
           python comprobar_catalogo.py --pais ES ${{ inputs.forzar && '--forzar' || '' }}
           python comprobar_catalogo.py --pais US ${{ inputs.forzar && '--forzar' || '' }}
@@ -88,11 +89,13 @@ jobs:
           import json
           es, us = (json.load(open(f"web/datos/{p}/catalogo.json", encoding="utf-8")) for p in ("es", "us"))
           print(f"Última actualización del catálogo: {es['actualizado']}.\n")
-          print(f"- Netflix España: {len(es['titulos'])} títulos.")
-          print(f"- Netflix USA: {len(us['titulos'])} títulos.")
+          for nombre, datos in (("España", es), ("USA", us)):
+              cuantos = [sum(t[8] >> k & 1 for t in datos["titulos"]) for k in range(len(datos["plataformas"]))]
+              detalle = ", ".join(f"{n} {c}" for (_, n), c in zip(datos["plataformas"], cuantos))
+              print(f"- {nombre}: {len(datos['titulos'])} títulos ({detalle}).")
           EOF
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add ULTIMA_ACTUALIZACION.md
-          git diff --cached --quiet || git commit -m "chore(datos): actualiza los catálogos de Netflix España y USA"
+          git diff --cached --quiet || git commit -m "chore(datos): actualiza los catálogos de España y USA"
           git push
