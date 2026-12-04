@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from comprobar_catalogo import problema, titulos_anteriores
+from comprobar_catalogo import plataformas_vacias, problema, titulos_anteriores
 
 
 class TestComprobarCatalogo(unittest.TestCase):
@@ -35,6 +35,18 @@ class TestComprobarCatalogo(unittest.TestCase):
                             "- Netflix España: 9850 títulos.\n- Netflix USA: 7123 títulos.\n", encoding="utf-8")
             self.assertEqual(titulos_anteriores(ruta, "ES"), 9850)
             self.assertEqual(titulos_anteriores(ruta, "US"), 7123)
+
+    def test_lee_el_formato_con_todas_las_plataformas(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta) / "ULTIMA_ACTUALIZACION.md"
+            ruta.write_text("Última actualización del catálogo: 2027-01-01.\n\n"
+                            "- España: 25120 títulos.\n- USA: 18034 títulos.\n", encoding="utf-8")
+            self.assertEqual(titulos_anteriores(ruta, "ES"), 25120)
+            self.assertEqual(titulos_anteriores(ruta, "US"), 18034)
+
+    def test_plataforma_casi_vacia_no_se_publica(self):
+        self.assertIsNone(plataformas_vacias({"Netflix": 9800, "Apple TV+": 320}))
+        self.assertIn("HBO Max (12)", plataformas_vacias({"Netflix": 9800, "HBO Max": 12}))
 
     def test_pais_nuevo_sin_dato_anterior(self):
         with tempfile.TemporaryDirectory() as carpeta:
