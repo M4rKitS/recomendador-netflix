@@ -20,6 +20,7 @@ Necesita una clave de la API de TMDb en el archivo .env (ver .env.example).
 
 import argparse
 import csv
+import http.client
 import json
 import os
 import sys
@@ -128,7 +129,9 @@ class ClienteTMDb:
                     return None
                 if error.code != 429 and error.code < 500:
                     raise
-            except (urllib.error.URLError, TimeoutError):
+            except (OSError, http.client.HTTPException):
+                # Cualquier fallo de red: URLError, conexión cortada o tiempo agotado
+                # (en Python 3.9, socket.timeout no es TimeoutError).
                 pass
             time.sleep(2 ** intento)  # demasiadas peticiones o fallo de red: esperar y reintentar
         raise RuntimeError(f"TMDb no responde: {ruta}")
@@ -318,17 +321,26 @@ def ficha_serie(cliente, tmdb_id, pais):
 
 def descargar_fichas(cliente, tipo, ids, pais):
     funcion = ficha_pelicula if tipo == "movie" else ficha_serie
-    fichas = []
+    fichas, fallidas = [], 0
     with ThreadPoolExecutor(HILOS) as hilos:
         tareas = [hilos.submit(funcion, cliente, i, pais) for i in ids]
         for n, tarea in enumerate(as_completed(tareas), 1):
-            ficha = tarea.result()
+            try:
+                ficha = tarea.result()
+            except RuntimeError:
+                # TMDb no respondió ni con reintentos: se pierde un título, no la descarga entera.
+                fallidas += 1
+                continue
             # Sin plataforma: /discover lo dio por bueno, pero solo está en otras plataformas.
             if ficha and ficha["title"] and ficha["platforms"]:
                 fichas.append(ficha)
             if n % 100 == 0 or n == len(ids):
                 print(f"\r  fichas: {n}/{len(ids)}", end="", flush=True)
     print()
+    if fallidas:
+        print(f"  {fallidas} fichas sin descargar: TMDb no respondió.")
+    if fallidas > len(ids) * 0.01:
+        sys.exit(f"Demasiadas fichas sin descargar ({fallidas}): TMDb falla, mejor no seguir.")
     return fichas
 
 

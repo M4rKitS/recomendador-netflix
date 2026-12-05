@@ -1,8 +1,12 @@
 """Pruebas del script de descarga con un cliente falso (sin red ni clave de TMDb)."""
+import io
+import socket
 import unittest
+from unittest import mock
 
 from descargar_catalogo import (
-    es_alfabeto_latino, ficha_pelicula, ficha_serie, ids_en_plataformas, plataformas_de, texto_temporadas,
+    ClienteTMDb, descargar_fichas, es_alfabeto_latino, ficha_pelicula, ficha_serie, ids_en_plataformas,
+    plataformas_de, texto_temporadas,
 )
 
 PELICULA = {
@@ -55,6 +59,8 @@ class ClienteFalso:
             pagina = parametros["page"]
             return {"results": [{"id": pagina * 100 + n} for n in range(3)] + [{"id": 100}],
                     "total_pages": self.paginas}
+        if ruta == "/movie/11":
+            raise RuntimeError("TMDb no responde: /movie/11")
         return {"/movie/10": PELICULA, "/tv/20": SERIE}.get(ruta)
 
 
@@ -110,6 +116,26 @@ class TestDescarga(unittest.TestCase):
         ids = ids_en_plataformas(ClienteFalso(paginas=3), "movie", "ES")
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(len(ids), 9)  # 3 páginas × 3 ids; el 100 repetido cuenta una vez
+
+    def test_una_ficha_que_falla_no_para_la_descarga(self):
+        with mock.patch("sys.stdout", io.StringIO()):
+            fichas = descargar_fichas(ClienteFalso(), "movie", [10] + [11] + [999] * 200, "ES")
+        self.assertEqual([f["title"] for f in fichas], ["La deriva"])
+
+    def test_demasiadas_fichas_fallidas_paran_la_descarga(self):
+        with mock.patch("sys.stdout", io.StringIO()), self.assertRaises(SystemExit):
+            descargar_fichas(ClienteFalso(), "movie", [10, 11], "ES")
+
+
+class TestReintentos(unittest.TestCase):
+    def test_reintenta_si_tmdb_tarda_en_responder(self):
+        # En Python 3.9 un tiempo agotado al leer es socket.timeout, no TimeoutError.
+        respuesta = mock.MagicMock()
+        respuesta.__enter__.return_value = io.BytesIO(b'{"ok": true}')
+        with mock.patch("urllib.request.urlopen", side_effect=[socket.timeout("lento"), respuesta]), \
+                mock.patch("time.sleep") as espera:
+            self.assertEqual(ClienteTMDb("clave", "es-ES").get("/movie/1"), {"ok": True})
+        espera.assert_called_once()
 
 
 if __name__ == "__main__":
