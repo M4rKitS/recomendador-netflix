@@ -18,7 +18,8 @@ const INGLES = document.documentElement.lang === "en";
 const DATOS = INGLES ? "/datos/us/" : "/datos/es/";
 const IMG = "https://image.tmdb.org/t/p/";
 const POR_BLOQUE = 50;
-const GUARDADAS = `plataformas-${INGLES ? "us" : "es"}`; // las plataformas elegidas, en localStorage
+// Las plataformas que se desmarcan, en localStorage: así una plataforma nueva sale marcada.
+const GUARDADAS = `plataformas-quitadas-${INGLES ? "us" : "es"}`;
 const MAX_SUGERENCIAS = 8;
 // Título con el que arranca la sección de recomendaciones si no llega ninguno en el enlace.
 // El buscador no lo muestra escrito: solo lo sugiere en el placeholder.
@@ -184,11 +185,9 @@ function etiquetasPlataformas(i, clase = "donde") {
 
 function prepararPlataformas(lista) {
   estado.plataformas = lista;
-  let guardadas = null;
-  try { guardadas = JSON.parse(localStorage.getItem(GUARDADAS)); } catch { /* sin localStorage: todas */ }
-  estado.mascara = Array.isArray(guardadas)
-    ? lista.reduce((m, [clave], k) => m | (guardadas.includes(clave) ? 1 << k : 0), 0)
-    : todas();
+  let quitadas = [];
+  try { quitadas = JSON.parse(localStorage.getItem(GUARDADAS)) ?? []; } catch { /* sin localStorage: todas */ }
+  estado.mascara = lista.reduce((m, [clave], k) => m | (quitadas.includes?.(clave) ? 0 : 1 << k), 0);
   const grupo = $("#plataformas");
   grupo.replaceChildren(...lista.map(([clave, nombre], k) => crear("button", {
     type: "button", class: "plataforma", "data-clave": clave, "aria-pressed": String(Boolean(estado.mascara >> k & 1)),
@@ -196,8 +195,8 @@ function prepararPlataformas(lista) {
     onclick: (e) => {
       estado.mascara ^= 1 << k;
       e.currentTarget.setAttribute("aria-pressed", String(Boolean(estado.mascara >> k & 1)));
-      const elegidas = lista.filter((_, n) => estado.mascara >> n & 1).map(([c]) => c);
-      try { localStorage.setItem(GUARDADAS, JSON.stringify(elegidas)); } catch { /* da igual */ }
+      const fuera = lista.filter((_, n) => !(estado.mascara >> n & 1)).map(([c]) => c);
+      try { localStorage.setItem(GUARDADAS, JSON.stringify(fuera)); } catch { /* da igual */ }
       if (estado.actual !== null) pintar();
       contarPeliculas();
     },
