@@ -396,9 +396,13 @@ function buscar(texto, limite = MAX_SUGERENCIAS) {
   const empiezan = [];
   const contienen = [];
   const palabra = new RegExp(`\\b${consulta.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
-  estado.indice.forEach(([nombre, alias], i) => {
-    if (nombre.startsWith(consulta) || alias.some((a) => a.startsWith(consulta))) empiezan.push(i);
-    else if (palabra.test(nombre) || alias.some((a) => palabra.test(a))) contienen.push(i);
+  // Sin espacios, para que «spiderman» encuentre «Spider-Man» y «spider man» encuentre «Spiderman».
+  const junta = consulta.replaceAll(" ", "");
+  estado.indice.forEach(([nombre, alias, juntos], i) => {
+    if (nombre.startsWith(consulta) || alias.some((a) => a.startsWith(consulta))
+      || juntos.some((j) => j.startsWith(junta))) empiezan.push(i);
+    else if (palabra.test(nombre) || alias.some((a) => palabra.test(a))
+      || (junta.length >= 4 && juntos.some((j) => j.includes(junta)))) contienen.push(i);
   });
   // Primero los que empiezan por lo escrito; dentro de cada grupo, los más vistos.
   const porVotos = (a, b) => estado.catalogo[b][5] - estado.catalogo[a][5];
@@ -407,7 +411,9 @@ function buscar(texto, limite = MAX_SUGERENCIAS) {
 
 function exacto(texto) {
   const consulta = normalizar(texto);
-  const i = estado.indice.findIndex(([nombre, alias]) => nombre === consulta || alias.includes(consulta));
+  const junta = consulta.replaceAll(" ", "");
+  const i = estado.indice.findIndex(([nombre, alias, juntos]) =>
+    nombre === consulta || alias.includes(consulta) || juntos.includes(junta));
   return i >= 0 ? i : (buscar(texto, 1)[0] ?? -1);
 }
 
@@ -793,9 +799,11 @@ async function iniciar() {
   }
   estado.catalogo = datos.titulos;
   prepararPlataformas(datos.plataformas ?? []);
-  estado.indice = datos.titulos.map(([nombre, alias]) => [
-    normalizar(nombre), alias ? alias.split(" | ").map(normalizar) : [],
-  ]);
+  estado.indice = datos.titulos.map(([nombre, alias]) => {
+    const n = normalizar(nombre);
+    const a = alias ? alias.split(" | ").map(normalizar) : [];
+    return [n, a, [n, ...a].map((x) => x.replaceAll(" ", ""))];
+  });
 
   const total = estado.catalogo.length;
   const peliculas = estado.catalogo.filter((t) => t[3] === "p").length;
