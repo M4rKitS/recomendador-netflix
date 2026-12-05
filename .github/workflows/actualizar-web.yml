@@ -35,7 +35,9 @@ concurrency:
 jobs:
   actualizar:
     runs-on: ubuntu-latest
-    timeout-minutes: 240   # ocho plataformas por país: la descarga tarda bastante más que solo Netflix
+    # Con todas las plataformas tarda unas 3 h (España y USA en paralelo); 350 min es casi
+    # el máximo que permite GitHub (360) y deja margen si TMDb va lento.
+    timeout-minutes: 350
 
     steps:
       - uses: actions/checkout@v5
@@ -56,9 +58,12 @@ jobs:
       - name: Descargar los catálogos actuales de TMDb
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        # Los dos países a la vez: en serie, la descarga y la exportación pasan de 4 h.
         run: |
-          python -u descargar_catalogo.py --pais ES --idioma es-ES
-          python -u descargar_catalogo.py --pais US --idioma en-US
+          ( set -o pipefail; python -u descargar_catalogo.py --pais ES --idioma es-ES 2>&1 | sed -u 's/^/[ES] /' ) & es=$!
+          ( set -o pipefail; python -u descargar_catalogo.py --pais US --idioma en-US 2>&1 | sed -u 's/^/[US] /' ) & us=$!
+          wait $es
+          wait $us
 
       - name: Comprobar que los catálogos están completos
         # Si TMDb falla a medias, mejor no publicar que publicar un catálogo cojo: la web se
@@ -70,8 +75,10 @@ jobs:
 
       - name: Precalcular las recomendaciones
         run: |
-          python -u exportar_web.py --pais ES
-          python -u exportar_web.py --pais US
+          ( set -o pipefail; python -u exportar_web.py --pais ES 2>&1 | sed -u 's/^/[ES] /' ) & es=$!
+          ( set -o pipefail; python -u exportar_web.py --pais US 2>&1 | sed -u 's/^/[US] /' ) & us=$!
+          wait $es
+          wait $us
 
       - name: Publicar en Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
