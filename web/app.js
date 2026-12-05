@@ -125,7 +125,10 @@ const $$ = (selector) => [...document.querySelectorAll(selector)];
 const menosMovimiento = matchMedia("(prefers-reduced-motion: reduce)");
 const punteroFino = matchMedia("(hover: hover) and (pointer: fine)");
 const estado = {
-  catalogo: [], indice: [], bloques: new Map(), actual: null, filtro: "t", activa: -1, colores: new Map(),
+  catalogo: [], bloques: new Map(), actual: null, filtro: "t", activa: -1, colores: new Map(),
+  version: "", // cambia en cada exportación: las fichas se pueden guardar en caché para siempre
+  completo: Promise.resolve(), // se cumple cuando llega catalogo-2.json, el resto del catálogo
+  pelis: [], // índices de las películas con duración, de más a menos votadas
   plataformas: [], // [clave, nombre] de cada plataforma del país, en el orden de los bits
   mascara: 0, // las plataformas elegidas, un bit por plataforma
 };
@@ -229,7 +232,7 @@ async function bloqueDe(i) {
   const n = Math.floor(i / POR_BLOQUE);
   if (!estado.bloques.has(n)) {
     const ruta = `${DATOS}fichas/${String(n).padStart(3, "0")}.json`;
-    estado.bloques.set(n, fetch(ruta).then((r) => {
+    estado.bloques.set(n, fetch(`${ruta}?v=${estado.version}`).then((r) => {
       if (!r.ok) throw new Error(`No se pudo cargar ${ruta}`);
       return r.json();
     }).then(({ v, f }) => {
@@ -390,31 +393,89 @@ function construirPared() {
 
 /* ---------- Búsqueda ---------- */
 
+/*
+ * Todos los nombres de todos los títulos (normalizados) van en un solo texto, cada título
+ * empezando por "\n": "\nla casa de papel\nmoney heist\nbreaking bad…". Buscar es entonces un
+ * indexOf del navegador, que recorre 100.000 títulos en un par de milisegundos incluso en un
+ * móvil. Como el catálogo va de más a menos votados, lo primero que aparece es lo más visto.
+ * `juntos` es lo mismo sin espacios, para que «spiderman» encuentre «Spider-Man».
+ */
+const indice = { texto: "\n", juntos: "\n", inicios: [], iniciosJuntos: [] };
+
+/** Añade al índice los títulos del catálogo desde `desde` hasta el final. */
+function indexar(desde) {
+  const partes = [];
+  const partesJuntas = [];
+  let largo = indice.texto.length - 1;
+  let largoJuntos = indice.juntos.length - 1;
+  for (let i = desde; i < estado.catalogo.length; i += 1) {
+    const [nombre, alias] = estado.catalogo[i];
+    const nombres = [nombre, ...(alias ? alias.split(" | ") : [])].map(normalizar);
+    const texto = `\n${nombres.join("\n")}`;
+    const juntos = `\n${nombres.map((x) => x.replaceAll(" ", "")).join("\n")}`;
+    indice.inicios.push(largo);
+    indice.iniciosJuntos.push(largoJuntos);
+    partes.push(texto);
+    partesJuntas.push(juntos);
+    largo += texto.length;
+    largoJuntos += juntos.length;
+  }
+  // El "\n" final cierra el último nombre (para las búsquedas exactas); se quita y se vuelve a poner.
+  indice.texto = `${indice.texto.slice(0, -1)}${partes.join("")}\n`;
+  indice.juntos = `${indice.juntos.slice(0, -1)}${partesJuntas.join("")}\n`;
+}
+
+/** Título al que pertenece la posición `pos` del texto (búsqueda binaria en los inicios). */
+function tituloEn(inicios, pos) {
+  let bajo = 0;
+  let alto = inicios.length - 1;
+  while (bajo < alto) {
+    const medio = (bajo + alto + 1) >> 1;
+    if (inicios[medio] <= pos) bajo = medio; else alto = medio - 1;
+  }
+  return bajo;
+}
+
+/** Los primeros `limite` títulos (los más votados) que contienen `aguja`, sin los de `fuera`. */
+function encontrar(texto, inicios, aguja, limite, fuera = new Set()) {
+  const hallados = [];
+  let pos = texto.indexOf(aguja);
+  while (pos >= 0 && hallados.length < limite) {
+    const i = tituloEn(inicios, pos);
+    if (!fuera.has(i)) hallados.push(i);
+    // Saltar al título siguiente: un título cuenta una vez aunque coincida en varios nombres.
+    pos = i + 1 < inicios.length ? texto.indexOf(aguja, inicios[i + 1]) : -1;
+  }
+  return hallados;
+}
+
+function unir(...listas) { return [...new Set(listas.flat())].sort((a, b) => a - b); }
+
 function buscar(texto, limite = MAX_SUGERENCIAS) {
   const consulta = normalizar(texto);
   if (!consulta) return [];
-  const empiezan = [];
-  const contienen = [];
-  const palabra = new RegExp(`\\b${consulta.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
-  // Sin espacios, para que «spiderman» encuentre «Spider-Man» y «spider man» encuentre «Spiderman».
   const junta = consulta.replaceAll(" ", "");
-  estado.indice.forEach(([nombre, alias, juntos], i) => {
-    if (nombre.startsWith(consulta) || alias.some((a) => a.startsWith(consulta))
-      || juntos.some((j) => j.startsWith(junta))) empiezan.push(i);
-    else if (palabra.test(nombre) || alias.some((a) => palabra.test(a))
-      || (junta.length >= 4 && juntos.some((j) => j.includes(junta)))) contienen.push(i);
-  });
-  // Primero los que empiezan por lo escrito; dentro de cada grupo, los más vistos.
-  const porVotos = (a, b) => estado.catalogo[b][5] - estado.catalogo[a][5];
-  return [...empiezan.sort(porVotos), ...contienen.sort(porVotos)].slice(0, limite);
+  // Primero los que empiezan por lo escrito; después los que lo tienen al empezar otra palabra.
+  const empiezan = unir(
+    encontrar(indice.texto, indice.inicios, `\n${consulta}`, limite),
+    encontrar(indice.juntos, indice.iniciosJuntos, `\n${junta}`, limite),
+  ).slice(0, limite);
+  if (empiezan.length >= limite) return empiezan;
+  const fuera = new Set(empiezan);
+  const contienen = unir(
+    encontrar(indice.texto, indice.inicios, ` ${consulta}`, limite, fuera),
+    junta.length >= 4 ? encontrar(indice.juntos, indice.iniciosJuntos, junta, limite, fuera) : [],
+  );
+  return [...empiezan, ...contienen].slice(0, limite);
 }
 
 function exacto(texto) {
   const consulta = normalizar(texto);
-  const junta = consulta.replaceAll(" ", "");
-  const i = estado.indice.findIndex(([nombre, alias, juntos]) =>
-    nombre === consulta || alias.includes(consulta) || juntos.includes(junta));
-  return i >= 0 ? i : (buscar(texto, 1)[0] ?? -1);
+  if (!consulta) return -1;
+  const [i] = encontrar(indice.texto, indice.inicios, `\n${consulta}\n`, 1);
+  if (i !== undefined) return i;
+  const [j] = encontrar(indice.juntos, indice.iniciosJuntos, `\n${consulta.replaceAll(" ", "")}\n`, 1);
+  return j ?? buscar(texto, 1)[0] ?? -1;
 }
 
 /* ---------- Buscador accesible (combobox) ---------- */
@@ -475,10 +536,11 @@ entrada.addEventListener("keydown", (e) => {
   }
 });
 
-$("#buscador").addEventListener("submit", (e) => {
+$("#buscador").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!entrada.value.trim()) { entrada.focus(); return; } // buscador vacío: no hay nada que buscar
-  const i = exacto(entrada.value);
+  let i = exacto(entrada.value);
+  if (i < 0) { await estado.completo; i = exacto(entrada.value); }
   if (i < 0) {
     cerrarSugerencias();
     $("#contexto").textContent = T.noEncontrado(entrada.value);
@@ -522,8 +584,10 @@ async function pintar() {
     return;
   }
 
+  // Alguna recomendación puede estar en la parte del catálogo que llega después: esperarla.
+  if (ficha.l[estado.filtro].some((j) => j >= estado.catalogo.length)) await estado.completo;
   // La lista viene ordenada; solo hay que quedarse con lo que está en las plataformas elegidas.
-  const ids = ficha.l[estado.filtro].filter(disponible).slice(0, 12);
+  const ids = ficha.l[estado.filtro].filter((j) => j < estado.catalogo.length && disponible(j)).slice(0, 12);
   const [nombre, , , , cartel] = estado.catalogo[i];
   const estos = T.estos[estado.filtro];
 
@@ -728,13 +792,16 @@ function contarPeliculas() {
   $("#minutos-valor").textContent = tiempo;
   $("#resultado-antes").textContent = T.teDaTiempo(tiempo);
 
-  const caben = [];
-  estado.catalogo.forEach(([, , , tipo, , , duracion], i) => {
-    if (tipo === "p" && duracion > 0 && duracion <= limite && disponible(i)) caben.push(i);
-  });
-  contar($("#cifra"), caben.length);
-  caben.sort((a, b) => estado.catalogo[b][5] - estado.catalogo[a][5]);
-  const cinco = caben.filter((i) => estado.catalogo[i][4]).slice(0, 5);
+  // Las películas ya van de más a menos votadas: las cinco primeras que caben son las más vistas.
+  let caben = 0;
+  const cinco = [];
+  for (const i of estado.pelis) {
+    const fila = estado.catalogo[i];
+    if (fila[6] > limite || !(fila[8] & estado.mascara)) continue;
+    caben += 1;
+    if (cinco.length < 5 && fila[4]) cinco.push(i);
+  }
+  contar($("#cifra"), caben);
 
   const explica = $("#noche-explica");
   explica.replaceChildren(T.duranMenos(tiempo));
@@ -763,7 +830,12 @@ function contarPeliculas() {
   void abanico.offsetWidth;
   abanico.classList.add("cambia");
 }
-minutos.addEventListener("input", contarPeliculas);
+// Como mucho un cálculo por fotograma, aunque el dedo arrastre la barra muy deprisa.
+let fotogramaMinutos = 0;
+minutos.addEventListener("input", () => {
+  cancelAnimationFrame(fotogramaMinutos);
+  fotogramaMinutos = requestAnimationFrame(contarPeliculas);
+});
 
 /* ---------- Entradas al hacer scroll ---------- */
 
@@ -784,40 +856,86 @@ function revelar() {
 
 /* ---------- Arranque ---------- */
 
+/** Devuelve el control al navegador un momento, para no bloquear la página. */
+const ceder = () => new Promise((r) => { setTimeout(r, 0); });
+
+/** Añade títulos al catálogo y los prepara para el buscador y la barra de minutos. */
+function anadirTitulos(titulos) {
+  const desde = estado.catalogo.length;
+  for (const fila of titulos) estado.catalogo.push(fila);
+  for (let i = desde; i < estado.catalogo.length; i += 1) {
+    if (estado.catalogo[i][3] === "p" && estado.catalogo[i][6] > 0) estado.pelis.push(i);
+  }
+  indexar(desde);
+}
+
+/** El resto del catálogo (los títulos menos votados), en segundo plano y a trozos. */
+async function cargarResto() {
+  let resto;
+  try {
+    resto = await fetch(`${DATOS}catalogo-2.json?v=${estado.version}`, { priority: "low" }).then((r) => r.json());
+  } catch {
+    return; // sin el resto, la web sigue funcionando con los títulos más conocidos
+  }
+  const TROZO = 5000;
+  for (let k = 0; k < resto.titulos.length; k += TROZO) {
+    await ceder();
+    anadirTitulos(resto.titulos.slice(k, k + TROZO));
+  }
+  contarPeliculas();
+  // Si alguien está escribiendo, sus sugerencias ya pueden incluir los títulos nuevos.
+  if (document.activeElement === entrada && entrada.value.trim() && estado.activa < 0) mostrarSugerencias();
+}
+
 async function iniciar() {
   const listo = () => document.documentElement.classList.add("listo");
-  (document.fonts?.ready ?? Promise.resolve()).then(listo);
+  // La hoja de Google Fonts ya no bloquea la página: el titular espera a que llegue su letra.
+  const hoja = $("link[data-fuentes]");
+  // El primer «load» es el de la precarga; la hoja se aplica en el siguiente, al volverse stylesheet.
+  const hojaLista = new Promise((r) => {
+    const mirar = () => (!hoja || hoja.sheet ? r() : hoja.addEventListener("load", mirar, { once: true }));
+    hoja?.addEventListener("error", r, { once: true });
+    mirar();
+  });
+  hojaLista.then(() => document.fonts?.load("750 1em 'Bricolage Grotesque'")).catch(() => {}).then(listo);
   setTimeout(listo, 1200); // por si la fuente tarda: nunca dejar el titular oculto
   revelar();
 
   let datos;
   try {
+    // Lo pide antes el <link rel="preload"> del HTML: aquí normalmente ya está descargado.
     datos = await fetch(`${DATOS}catalogo.json`).then((r) => r.json());
   } catch {
     $("#contexto").textContent = T.errorCatalogo;
     return;
   }
-  estado.catalogo = datos.titulos;
+  estado.version = datos.version ?? datos.actualizado;
   prepararPlataformas(datos.plataformas ?? []);
-  estado.indice = datos.titulos.map(([nombre, alias]) => {
-    const n = normalizar(nombre);
-    const a = alias ? alias.split(" | ").map(normalizar) : [];
-    return [n, a, [n, ...a].map((x) => x.replaceAll(" ", ""))];
-  });
+  anadirTitulos(datos.titulos);
 
-  const total = estado.catalogo.length;
-  const peliculas = estado.catalogo.filter((t) => t[3] === "p").length;
+  const total = datos.total ?? {
+    titulos: estado.catalogo.length, peliculas: estado.catalogo.filter((t) => t[3] === "p").length,
+  };
+  total.series ??= total.titulos - total.peliculas;
   const fecha = new Date(`${datos.actualizado}T12:00:00`);
-  $("#actualizado").textContent = T.actualizado(fecha.toLocaleDateString(T.locale, { day: "numeric", month: "long", year: "numeric" }), numero(total));
+  $("#actualizado").textContent = T.actualizado(fecha.toLocaleDateString(T.locale, { day: "numeric", month: "long", year: "numeric" }), numero(total.titulos));
   const cifras = $$("#cifras dd");
-  [total, peliculas, total - peliculas].forEach((n, k) => { cifras[k].dataset.cuenta = n; cifras[k].textContent = numero(n); });
+  [total.titulos, total.peliculas, total.series].forEach((n, k) => { cifras[k].dataset.cuenta = n; cifras[k].textContent = numero(n); });
 
   construirPared();
   prepararEjemplos();
   contarPeliculas();
 
+  // El resto del catálogo, cuando la portada ya está en pie.
+  estado.completo = datos.total && datos.total.titulos > estado.catalogo.length ? cargarResto() : Promise.resolve();
+
   const pedido = new URLSearchParams(location.search).get("t");
-  const inicial = exacto(pedido || INICIAL);
+  let inicial = exacto(pedido || INICIAL);
+  // Un enlace a un título poco conocido: está en la parte que llega después.
+  if (pedido && (inicial < 0 || normalizar(titulo(inicial)) !== normalizar(pedido))) {
+    await estado.completo;
+    inicial = exacto(pedido);
+  }
   if (inicial >= 0) elegir(inicial, { desplazar: Boolean(pedido), historial: Boolean(pedido), rellenar: Boolean(pedido) });
 }
 

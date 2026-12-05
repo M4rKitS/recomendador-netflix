@@ -5,8 +5,11 @@ motor calcula aquí, de una vez, las recomendaciones de cada título del catálo
 solo tiene que leerlas.
 
 Genera en web/datos/<país>/:
-- catalogo.json      lista ligera de todos los títulos (buscador, carteles, minutos y
-                     en qué plataformas está cada uno).
+- catalogo.json      lista ligera de los PRIMEROS títulos más votados (buscador, carteles,
+                     minutos y en qué plataformas está cada uno): es lo único que la web
+                     espera para arrancar, unos 500 KB comprimido.
+- catalogo-2.json    el resto de títulos, con las mismas columnas. La web lo pide después,
+                     en segundo plano: son los menos conocidos.
 - fichas/NNN.json    detalle y recomendaciones, en bloques de POR_BLOQUE títulos para que
                      la web descargue solo el bloque que necesita. Los motivos («Temas»,
                      «Ciencia ficción», «Bryan Cranston»...) se repiten muchísimo, así que cada
@@ -50,6 +53,9 @@ MIN_VOTOS = 1  # sin ningún voto en TMDb ni cartel, la ficha suele estar casi v
 # Con menos votos se puede buscar, pero no se recomienda: son títulos casi desconocidos con
 # fichas pobres, y colarían por delante de series conocidas solo por compartir géneros.
 VOTOS_PARA_RECOMENDAR = 10
+# Los títulos van de más a menos votados; los PRIMEROS van en catalogo.json y el resto en
+# catalogo-2.json. Así en un móvil la web se puede usar en cuanto llegan los conocidos.
+PRIMEROS = 10_000
 TIPOS = {"Movie": "p", "TV Show": "s"}
 # Cómo se llama cada motivo en la web de cada país (en las series, el director es quien la creó).
 NOMBRES_MOTIVO = {
@@ -119,7 +125,9 @@ def main():
     datos = cargar_dataset(ruta)
     completos = (datos["votos"].fillna(0) >= MIN_VOTOS) & datos["cartel"].notna()
     print(f"  {len(datos)} títulos; se quedan {completos.sum()} con votos y cartel.")
-    motor = Recomendador(datos[completos].reset_index(drop=True))
+    # De más a menos votados: el índice de cada título es también su orden de popularidad.
+    ordenados = datos[completos].sort_values("votos", ascending=False, kind="stable", na_position="last")
+    motor = Recomendador(ordenados.reset_index(drop=True))
     datos = motor.datos
     posters, fondos = [texto(v) for v in datos["cartel"]], [texto(v) for v in datos["fondo"]]
     tmdb = [texto(v).split(".")[0] for v in datos["tmdb_id"]]
@@ -148,14 +156,21 @@ def main():
             nota_publica(fila),
             int(bits[i]),
         ])
+    peliculas = sum(t[3] == "p" for t in titulos)
     catalogo = {
         "actualizado": date.fromtimestamp(ruta.stat().st_mtime).isoformat(),
+        # Cambia en cada exportación: la web la pone en las direcciones de las fichas y de
+        # catalogo-2.json, que así se pueden guardar en la caché del navegador para siempre.
+        "version": str(int(time.time())),
         "pais": pais,
         "plataformas": [[clave, nombre] for clave, nombre, _ in plataformas],
         "columnas": ["titulo", "alias", "anio", "tipo", "poster", "votos", "minutos", "nota", "plataformas"],
-        "titulos": titulos,
+        # Las cifras de todo el catálogo, para mostrarlas antes de que llegue catalogo-2.json.
+        "total": {"titulos": len(titulos), "peliculas": peliculas, "series": len(titulos) - peliculas},
+        "titulos": titulos[:PRIMEROS],
     }
-    (salida / "catalogo.json").write_text(json.dumps(catalogo, ensure_ascii=False, separators=(",", ":")))
+    for nombre, contenido in (("catalogo.json", catalogo), ("catalogo-2.json", {"titulos": titulos[PRIMEROS:]})):
+        (salida / nombre).write_text(json.dumps(contenido, ensure_ascii=False, separators=(",", ":")))
 
     # --- fichas/NNN.json ------------------------------------------------------ #
     recomendable = (datos["votos"].fillna(0) >= VOTOS_PARA_RECOMENDAR).to_numpy()

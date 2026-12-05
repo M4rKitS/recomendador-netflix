@@ -18,7 +18,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- El catálogo se pide ya, en paralelo con el CSS y el JS: es lo que más tarda. -->
+  <link rel="preload" href="/datos/us/catalogo.json" as="fetch" crossorigin>
+  <!-- Las fuentes no bloquean la página: el titular espera a su letra en app.js. -->
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&amp;family=Inter:wght@400;500;600&amp;display=swap" data-fuentes onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&amp;family=Inter:wght@400;500;600&amp;display=swap"></noscript>
   <link rel="stylesheet" href="/estilo.css">
   <script src="/app.js" defer></script>
 </head>

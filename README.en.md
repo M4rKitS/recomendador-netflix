@@ -154,6 +154,12 @@ The weights live in the `PESOS` dictionary in `recomendador.py` and can be tuned
   recommendations for the ~111,000 US titles in about 55 minutes (and the ~45,000 in Spain in
   about 11). They are saved as JSON (the catalogue plus one chunk of cards per 50 titles) and the
   site only downloads the chunk it needs, about 110 KB compressed.
+- **Fast on mobile too.** Titles are sorted from most to least voted and the catalogue is split
+  in two: the 10,000 best-known ones (~500 KB compressed), which the site requests as soon as it
+  starts loading, and the rest, which arrives later in the background. The search joins every
+  name into a single string and searches it with `indexOf`, so it scans 100,000 titles in
+  milliseconds. Cards carry the data version in their URL and stay in the browser cache, and
+  fonts don't block the page.
 - **Filtering by service without losing a recommendation.** Every list stores the best matches in
   the whole catalogue plus the best on each service: the best among the services you tick are
   always among the best on their own service, so the site only has to filter. Titles with

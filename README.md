@@ -153,6 +153,12 @@ Los pesos están en el diccionario `PESOS` de `recomendador.py` y se pueden ajus
   las recomendaciones de los ~45.000 títulos de España en unos 11 minutos (y los ~111.000 de USA
   en unos 55). Las guarda en JSON (el catálogo más un bloque de fichas por cada 50 títulos) y la
   web solo descarga el bloque que necesita, unos 110 KB comprimido.
+- **Rápida también en el móvil.** Los títulos van de más a menos votados y el catálogo se parte
+  en dos: los 10.000 más conocidos (~500 KB comprimido), que la web pide en cuanto empieza a
+  cargar, y el resto, que llega después en segundo plano. El buscador une todos los nombres en un
+  solo texto y busca con `indexOf`, así que recorre 100.000 títulos en milisegundos. Las fichas
+  llevan la versión de los datos en la dirección y se quedan en la caché del navegador, y las
+  fuentes no bloquean la página.
 - **Filtrar por plataformas sin perder ninguna recomendación.** Cada lista guarda las mejores de
   todo el catálogo y, además, las mejores de cada plataforma: las mejores entre las plataformas
   que marques siempre están entre las mejores de su propia plataforma. La web solo filtra. Los

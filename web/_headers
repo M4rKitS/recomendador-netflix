@@ -1,0 +1,8 @@
+# Cabeceras de Cloudflare Pages.
+# Las fichas y la segunda parte del catálogo se piden con ?v=<versión de la exportación>:
+# cada exportación cambia la dirección, así que el navegador puede guardarlas para siempre.
+/datos/:pais/fichas/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/datos/:pais/catalogo-2.json
+  Cache-Control: public, max-age=31536000, immutable

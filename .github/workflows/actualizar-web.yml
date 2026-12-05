@@ -87,7 +87,12 @@ jobs:
         run: |
           python - <<'EOF' > ULTIMA_ACTUALIZACION.md
           import json
-          es, us = (json.load(open(f"web/datos/{p}/catalogo.json", encoding="utf-8")) for p in ("es", "us"))
+          def leer(p):
+              # El catálogo va en dos partes: los títulos más votados y el resto.
+              datos = json.load(open(f"web/datos/{p}/catalogo.json", encoding="utf-8"))
+              datos["titulos"] += json.load(open(f"web/datos/{p}/catalogo-2.json", encoding="utf-8"))["titulos"]
+              return datos
+          es, us = leer("es"), leer("us")
           print(f"Última actualización del catálogo: {es['actualizado']}.\n")
           for nombre, datos in (("España", es), ("USA", us)):
               cuantos = [sum(t[8] >> k & 1 for t in datos["titulos"]) for k in range(len(datos["plataformas"]))]
