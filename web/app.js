@@ -389,6 +389,10 @@ function construirPared() {
   }
   pared.replaceChildren(...hijos);
   requestAnimationFrame(() => pared.classList.add("lista"));
+  // Solo se mueve mientras se ve: al bajar por la página, el navegador deja de animarla.
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(([e]) => pared.classList.toggle("pausada", !e.isIntersecting)).observe($(".portada"));
+  }
 }
 
 /* ---------- Búsqueda ---------- */

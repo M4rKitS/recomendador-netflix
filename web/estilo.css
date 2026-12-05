@@ -55,19 +55,15 @@ body {
   overflow-x: clip;
 }
 
-/* Grano de película, muy sutil */
+/* Grano de película, muy sutil y quieto: si se moviera, el navegador tendría que recomponer
+   toda la pantalla 4 veces por segundo, también mientras haces scroll. */
 body::after {
   content: "";
-  position: fixed; inset: -50%;
+  position: fixed; inset: 0;
   z-index: 100;
   pointer-events: none;
   opacity: .05;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
-  animation: grano 1s steps(4) infinite;
-}
-@keyframes grano {
-  0% { transform: translate(0, 0); } 25% { transform: translate(-3%, 2%); }
-  50% { transform: translate(2%, -3%); } 75% { transform: translate(-2%, -1%); }
 }
 
 img { display: block; max-width: 100%; }
@@ -122,8 +118,7 @@ a { color: inherit; }
   display: inline-flex; align-items: center; gap: .5rem;
   min-height: 2.5rem; padding: .25rem 1rem;
   border: 1px solid var(--linea-fuerte); border-radius: 999px;
-  background: rgb(8 9 13 / .55);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  background: rgb(14 15 21 / .82);
   font-size: var(--t-pequeno); font-weight: 500;
   transition: background-color .2s, border-color .2s, transform .25s var(--suave);
 }
@@ -143,8 +138,7 @@ a { color: inherit; }
   transition: background-color .4s, padding .4s var(--suave), box-shadow .4s;
 }
 .barra.opaca {
-  background: rgb(8 9 13 / .72);
-  backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  background: rgb(8 9 13 / .93);
   padding-block: .75rem;
 }
 .barra nav { display: flex; gap: var(--e3); }
@@ -203,7 +197,11 @@ a { color: inherit; }
   transition: opacity 1.6s var(--suave);
 }
 
-.pared.lista { opacity: .8; }
+/* La transparencia va en cada cartel y no en el bloque: en el bloque, el navegador tendría que
+   componer las 7 columnas en una capa aparte en cada fotograma. */
+.pared.lista { opacity: 1; }
+/* Fuera de la vista, la pared se para: no compite con el scroll del resto de la página. */
+.pared.pausada .pared-columna { animation-play-state: paused; }
 .pared-columna {
   display: flex; flex-direction: column; gap: 1.25rem;
   animation: deriva var(--duracion, 70s) linear infinite;
@@ -214,7 +212,7 @@ a { color: inherit; }
 .pared img {
   width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 12px;
   background: var(--superficie);
-  box-shadow: 0 20px 40px -12px rgb(0 0 0 / .8);
+  opacity: .8;
 }
 @keyframes deriva { from { transform: translateY(0); } to { transform: translateY(calc(-50% - .625rem)); } }
 @media (max-width: 720px) { .pared { --columnas: 4; inset: -10% -50% -10% -10%; } }
@@ -270,9 +268,8 @@ a { color: inherit; }
   max-width: 44rem !important;
   padding: .5rem .5rem .5rem 1.25rem;
   border-radius: 999px;
-  background: rgb(16 18 25 / .72);
+  background: rgb(16 18 25 / .9);
   border: 1px solid var(--linea-fuerte);
-  backdrop-filter: blur(20px) saturate(1.5); -webkit-backdrop-filter: blur(20px) saturate(1.5);
   box-shadow: 0 30px 60px -20px rgb(0 0 0 / .7), inset 0 1px 0 rgb(255 255 255 / .06);
   transition: border-color .3s, box-shadow .3s, opacity 1s var(--suave), transform 1s var(--suave);
 }
@@ -580,8 +577,7 @@ a { color: inherit; }
   position: absolute; top: .625rem; left: .625rem; z-index: 1;
   display: grid; place-items: center; min-width: 2.75rem; height: 1.75rem; padding: 0 .5rem;
   border-radius: 999px;
-  background: rgb(8 9 13 / .75);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  background: rgb(8 9 13 / .85);
   font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums;
 }
 .cartel-titulo {
@@ -993,7 +989,6 @@ a { color: inherit; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
   .pared-columna { animation: none !important; }
-  body::after { animation: none; }
   .js .pesos li, .js .pasos li, .js .escala .zonas li, .js .palabra, .js .revela, .js .portada-apoyo, .js .buscador, .js .ejemplos { opacity: 1; transform: none; filter: none; }
 }
 
@@ -1005,6 +1000,5 @@ a { color: inherit; }
   position: absolute; top: .625rem; right: .625rem; z-index: 1;
   display: grid; place-items: center; width: 1.75rem; height: 1.75rem;
   border-radius: 999px;
-  background: rgb(8 9 13 / .75); color: var(--luz);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  background: rgb(8 9 13 / .85); color: var(--luz);
 }
