@@ -21,8 +21,9 @@ Proyecto de portfolio del módulo de Python avanzado del **Máster Full Stack de
 
 Todos hemos pasado veinte minutos saltando de una plataforma a otra sin decidirnos por nada.
 Esta app parte de algo que ya sabes (una película o serie que te gustó) y busca en **el catálogo
-real y actual de las plataformas de España** (unos 36.000 títulos de Netflix, Prime Video,
-Disney+, HBO Max, Movistar Plus+, Filmin, SkyShowtime, Apple TV+ y MGM+) los que más se le parecen.
+real y actual de las plataformas de España** (unos 45.000 títulos de Netflix, Prime Video,
+Disney+, HBO Max, Movistar Plus+, Filmin, SkyShowtime, Apple TV, MGM+ y Rakuten TV) los que más
+se le parecen. Entra todo lo que hay en ellas, se vea con la suscripción, alquilado o comprado.
 Marcas las plataformas que tienes y solo te recomienda lo que puedes ver.
 
 Cada recomendación lleva:
@@ -44,7 +45,7 @@ gente para ordenarlos. Sin cajas negras: la web enseña en directo cómo ha deci
 | ![Recomendaciones para Breaking Bad](docs/recomendaciones.jpg) | **Recomendaciones explicadas.** La más parecida en grande y diez más con su afinidad y sus motivos. Se pueden filtrar por películas o series, y cada resultado sirve como nueva búsqueda. La luz ambiente de la página toma el color del cartel que eliges. |
 | ![Sección Cómo decide con el medidor de afinidad](docs/como-decide.jpg) | **Cómo decide.** Ilumina los grupos (géneros, temas, dirección, reparto…) en los que coinciden de verdad tu título y la primera recomendación, y sitúa tu búsqueda en un medidor que explica cómo leer el porcentaje. |
 
-- 📺 **Tus plataformas**: marcas las que tienes contratadas (se recuerdan para la próxima vez) y
+- 📺 **Tus plataformas**: marcas las que usas (se recuerdan para la próxima vez) y
   las recomendaciones y «Esta noche» se quedan con lo que puedes ver. Cada título dice en qué
   plataformas está.
 - 🔎 **Buscador tolerante**: no importan mayúsculas ni acentos, y entiende el título original o
@@ -55,7 +56,8 @@ gente para ordenarlos. Sin cajas negras: la web enseña en directo cómo ha deci
   las recomendaciones de ese título.
 - 🌍 **Dos idiomas, dos catálogos**: un selector con banderas cambia entre la web en castellano
   (plataformas de España) y la web en inglés (plataformas de USA, en `/en/`: Netflix, Prime Video,
-  Disney+, HBO Max, Hulu, Paramount+, Peacock, Apple TV+ y MGM+). Las dos usan el mismo motor y el
+  Disney+, HBO Max, Hulu, Paramount+, Peacock, Apple TV, MGM+, Google Play, Fandango at Home y
+  YouTube). Las dos usan el mismo motor y el
   mismo código; cada una tiene su catálogo y sus recomendaciones.
 - 📱 **Pensada también para el móvil**, accesible con teclado y respetuosa con quien prefiere
   menos animaciones.
@@ -85,8 +87,8 @@ flowchart LR
 `descargar_catalogo.py` genera su propio catálogo con la API de TMDb, que sabe qué hay en cada
 plataforma y país gracias a JustWatch. De cada título descarga sinopsis, géneros, palabras
 clave, país, reparto, dirección (o creadores, en las series), clasificación por edades, nota,
-las recomendaciones de la comunidad de TMDb y **en qué plataformas se puede ver con
-suscripción** (no cuenta el alquiler ni la compra), todo en una sola petición por título.
+las recomendaciones de la comunidad de TMDb y **en qué plataformas está** (con la suscripción,
+alquilado o comprado), todo en una sola petición por título.
 Usa varias peticiones en paralelo (`concurrent.futures`) y reintentos. Si falta la sinopsis en
 castellano usa la inglesa, y los títulos en otros alfabetos (오징어 게임) se cambian por su
 título en inglés.
@@ -148,8 +150,8 @@ Los pesos están en el diccionario `PESOS` de `recomendador.py` y se pueden ajus
 
 - **HTML, CSS y JavaScript puros**, sin frameworks ni dependencias.
 - **Sin servidor.** Cloudflare Pages no ejecuta Python, así que `exportar_web.py` precalcula
-  las recomendaciones de los ~36.000 títulos de España en unos 8 minutos (y los ~48.000 de USA
-  en unos 11). Las guarda en JSON (el catálogo más un bloque de fichas por cada 50 títulos) y la
+  las recomendaciones de los ~45.000 títulos de España en unos 11 minutos (y los ~111.000 de USA
+  en unos 55). Las guarda en JSON (el catálogo más un bloque de fichas por cada 50 títulos) y la
   web solo descarga el bloque que necesita, unos 110 KB comprimido.
 - **Filtrar por plataformas sin perder ninguna recomendación.** Cada lista guarda las mejores de
   todo el catálogo y, además, las mejores de cada plataforma: las mejores entre las plataformas

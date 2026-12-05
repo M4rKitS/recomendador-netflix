@@ -25,8 +25,8 @@ Portfolio project for the advanced Python module of the **Conquer Blocks Full St
 We have all spent twenty minutes hopping from one streaming service to another without picking
 anything. This app starts from something you already know (a film or series you liked) and
 searches **the real, current catalogue of the main streaming services** for the ones most like
-it: about 48,000 titles on Netflix, Prime Video, Disney+, HBO Max, Hulu, Paramount+, Peacock,
-Apple TV+ and MGM+ in the US, and about 36,000 in Spain. You tick the services you have and it only
+it: about 111,000 titles on Netflix, Prime Video, Disney+, HBO Max, Hulu, Paramount+, Peacock,
+Apple TV, MGM+, Google Play, Fandango at Home and YouTube in the US, and about 45,000 in Spain. You tick the services you have and it only
 recommends what you can watch.
 
 Every recommendation comes with:
@@ -48,7 +48,7 @@ them. No black boxes: the website shows live how it reached each decision.
 | ![Recommendations for Breaking Bad](docs/recomendaciones.jpg) | **Explained recommendations.** The closest match shown large, plus ten more with their affinity and reasons. Filter by films or series, and use any result as a new search. The page's ambient light takes on the colour of the poster you pick. |
 | ![The "How it decides" section with the affinity gauge](docs/como-decide.jpg) | **How it decides.** Lights up the groups (genres, themes, director, cast…) that your title and the top recommendation really share, and places your search on a gauge that explains how to read the percentage. |
 
-- 📺 **Your services**: tick the ones you subscribe to (remembered for next time) and the
+- 📺 **Your services**: tick the ones you use (remembered for next time) and the
   recommendations and "Tonight" stick to what you can watch. Every title says which services
   it is on.
 - 🔎 **Forgiving search**: case and accents don't matter, and it understands original or English
@@ -88,8 +88,8 @@ flowchart LR
 `descargar_catalogo.py` builds its own catalogue from the TMDb API, which knows what is on
 each service in each country thanks to JustWatch. For every title it downloads the synopsis,
 genres, keywords, country, cast, director (or creators, for series), age rating, score, the TMDb
-community's recommendations and **which services stream it with a subscription** (rentals and
-purchases don't count), all in a single request per title. It runs
+community's recommendations and **which services have it** (with the subscription, to
+rent or to buy), all in a single request per title. It runs
 several requests in parallel (`concurrent.futures`) and retries on failure. When there is no
 Spanish synopsis it falls back to English, and titles in other scripts (오징어 게임) are replaced
 by their English title.
@@ -151,8 +151,8 @@ The weights live in the `PESOS` dictionary in `recomendador.py` and can be tuned
 
 - **Plain HTML, CSS and JavaScript**, with no frameworks or dependencies.
 - **No server.** Cloudflare Pages does not run Python, so `exportar_web.py` precomputes the
-  recommendations for the ~48,000 US titles in about 11 minutes (and the ~36,000 in Spain in
-  about 8). They are saved as JSON (the catalogue plus one chunk of cards per 50 titles) and the
+  recommendations for the ~111,000 US titles in about 55 minutes (and the ~45,000 in Spain in
+  about 11). They are saved as JSON (the catalogue plus one chunk of cards per 50 titles) and the
   site only downloads the chunk it needs, about 110 KB compressed.
 - **Filtering by service without losing a recommendation.** Every list stores the best matches in
   the whole catalogue plus the best on each service: the best among the services you tick are

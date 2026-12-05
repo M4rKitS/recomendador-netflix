@@ -22,7 +22,7 @@ from pathlib import Path
 
 CARPETA = Path(__file__).parent
 MINIMO = 5000
-MINIMO_PLATAFORMA = 100  # las más pequeñas (Apple TV+, MGM+ en España) tienen unas 300
+MINIMO_PLATAFORMA = 100  # la más pequeña (MGM+ en España) tiene unos 300
 MARGEN = 0.05  # un catálogo no pierde más de un 5 % de un mes a otro
 PAISES = {"ES": "España", "US": "USA"}  # cómo aparece cada país en ULTIMA_ACTUALIZACION.md
 

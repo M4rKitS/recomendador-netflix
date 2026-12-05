@@ -20,8 +20,10 @@ PELICULA = {
         {"iso_639_1": "en", "iso_3166_1": "US", "data": {"title": "Space Drift", "overview": "Astronauts."}},
     ]},
     "watch/providers": {"results": {
-        # Netflix con anuncios (1796) cuenta como Netflix; en Prime Video (119) solo se alquila.
-        "ES": {"flatrate": [{"provider_id": 1796}, {"provider_id": 1899}], "rent": [{"provider_id": 119}]},
+        # Netflix con anuncios (1796) cuenta como Netflix y la tienda de Amazon Video (10), como
+        # Prime Video: entra todo, se vea con suscripción, alquilado o comprado. fuboTV (257) no.
+        "ES": {"flatrate": [{"provider_id": 1796}, {"provider_id": 1899}, {"provider_id": 257}],
+               "rent": [{"provider_id": 10}], "buy": [{"provider_id": 10}, {"provider_id": 35}]},
         "US": {"flatrate": [{"provider_id": 15}]},
     }},
     "release_dates": {"results": [
@@ -70,11 +72,11 @@ class TestDescarga(unittest.TestCase):
         self.assertEqual(f["english_title"], "Space Drift")  # prefiere la traducción de EE. UU.
         self.assertEqual(f["description"], "Astronautas en órbita.")  # la española no se toca
 
-    def test_plataformas_solo_con_suscripcion(self):
-        self.assertEqual(plataformas_de(PELICULA, "ES"), "netflix max")
+    def test_plataformas_de_cualquier_forma(self):
+        self.assertEqual(plataformas_de(PELICULA, "ES"), "netflix prime max rakuten")
         self.assertEqual(plataformas_de(PELICULA, "US"), "hulu")
         self.assertEqual(plataformas_de(PELICULA, "FR"), "")
-        self.assertEqual(ficha_pelicula(ClienteFalso(), 10, "ES")["platforms"], "netflix max")
+        self.assertEqual(ficha_pelicula(ClienteFalso(), 10, "ES")["platforms"], "netflix prime max rakuten")
 
     def test_ficha_serie_usa_creadores_y_pais_de_origen(self):
         f = ficha_serie(ClienteFalso(), 20, "ES")

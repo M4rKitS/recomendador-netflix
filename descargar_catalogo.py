@@ -3,8 +3,9 @@
 TMDb (The Movie Database) sabe qué títulos están disponibles en cada plataforma y país
 (datos de JustWatch). Este script:
 
-1. Pide a TMDb todas las películas y series que hoy se pueden ver con suscripción en las
-   plataformas principales del país (Netflix, Prime Video, Disney+, HBO Max...).
+1. Pide a TMDb todas las películas y series que hoy hay en las plataformas principales del
+   país (Netflix, Prime Video, Disney+, HBO Max, Apple TV...), se vean con la suscripción,
+   alquiladas o compradas.
 2. Descarga la ficha de cada una: sinopsis, géneros, país, reparto, director, nota, en qué
    plataformas está y las recomendaciones del público de TMDb («a quien le gustó esto
    también le gustó...»).
@@ -31,33 +32,40 @@ from datetime import date
 from pathlib import Path
 
 API = "https://api.themoviedb.org/3"
-# Plataformas principales de cada país: (clave, nombre, ids en TMDb). Algunas tienen varios
-# ids (el plan con anuncios, Movistar Plus+ y su «Ficción Total»…) y cuentan como una sola.
+# Plataformas principales de cada país: (clave, nombre, ids en TMDb). Cuenta todo lo que hay
+# en ellas, se vea con la suscripción, alquilado, comprado o con un canal de pago: por eso
+# una plataforma junta varios ids (Prime Video y la tienda de Amazon Video, Apple TV+ y la
+# tienda de Apple, el plan con anuncios, Movistar Plus+ y su «Ficción Total»…).
 PLATAFORMAS = {
     "ES": [
         ("netflix", "Netflix", (8, 1796)),
-        ("prime", "Prime Video", (119, 2100)),
+        ("prime", "Prime Video", (119, 2100, 10)),
         ("disney", "Disney+", (337,)),
-        ("max", "HBO Max", (1899,)),
+        ("max", "HBO Max", (1899, 1825)),
         ("movistar", "Movistar Plus+", (2241, 149)),
         ("filmin", "Filmin", (63, 64)),
         ("skyshowtime", "SkyShowtime", (1773,)),
-        ("apple", "Apple TV+", (350,)),
-        # Canal de pago aparte dentro de Prime Video: no entra con la suscripción normal.
+        ("apple", "Apple TV", (350, 2)),
         ("mgm", "MGM+", (2141,)),
+        ("rakuten", "Rakuten TV", (35,)),
     ],
     "US": [
         ("netflix", "Netflix", (8, 1796, 175)),
-        ("prime", "Prime Video", (9, 2100)),
+        ("prime", "Prime Video", (9, 2100, 10)),
         ("disney", "Disney+", (337,)),
-        ("max", "HBO Max", (1899,)),
+        ("max", "HBO Max", (1899, 1825)),
         ("hulu", "Hulu", (15,)),
         ("paramount", "Paramount+", (2303, 2616, 531)),
         ("peacock", "Peacock", (386, 387)),
-        ("apple", "Apple TV+", (350,)),
-        ("mgm", "MGM+", (34, 583, 636)),  # suelto, como canal de Prime Video o de Roku
+        ("apple", "Apple TV", (350, 2)),
+        ("mgm", "MGM+", (34, 583, 636)),
+        ("google", "Google Play", (3,)),
+        ("fandango", "Fandango at Home", (7,)),
+        ("youtube", "YouTube", (192,)),
     ],
 }
+# Todas las formas de verlo: suscripción, con anuncios, gratis, alquiler y compra.
+FORMAS = ("flatrate", "ads", "free", "rent", "buy")
 CARPETA = Path(__file__).parent
 MAX_ACTORES = 8
 HILOS = 8  # peticiones en paralelo (TMDb permite unas 40 por segundo)
@@ -135,7 +143,7 @@ def plataformas_del_pais(pais):
 
 
 def ids_en_plataformas(cliente, tipo, pais):
-    """Todos los ids de películas ('movie') o series ('tv') con suscripción en las plataformas del país.
+    """Todos los ids de películas ('movie') o series ('tv') que hay en las plataformas del país.
 
     /discover devuelve como mucho 500 páginas, así que si hiciera falta se trocea por año.
     Es un primer filtro amplio: en qué plataformas está de verdad lo dice luego la ficha.
@@ -147,7 +155,7 @@ def ids_en_plataformas(cliente, tipo, pais):
         while pagina <= min(total, 500):
             datos = cliente.get(
                 f"/discover/{tipo}", watch_region=pais, with_watch_providers=proveedores,
-                with_watch_monetization_types="flatrate", sort_by="popularity.desc",
+                with_watch_monetization_types="|".join(FORMAS), sort_by="popularity.desc",
                 page=pagina, **filtros,
             )
             ids += [r["id"] for r in datos["results"]]
@@ -166,13 +174,13 @@ def ids_en_plataformas(cliente, tipo, pais):
 
 
 def plataformas_de(ficha, pais):
-    """Claves de las plataformas del país donde el título está con suscripción: 'netflix max'.
+    """Claves de las plataformas del país donde está el título: 'netflix max'.
 
-    Sale de los datos de JustWatch que TMDb añade a la ficha (watch/providers). Solo cuenta
-    la suscripción ('flatrate'), no el alquiler ni la compra.
+    Sale de los datos de JustWatch que TMDb añade a la ficha (watch/providers). Cuenta de
+    cualquier forma: suscripción, anuncios, gratis, alquiler o compra.
     """
     ofertas = ((ficha.get("watch/providers") or {}).get("results") or {}).get(pais) or {}
-    ids = {p.get("provider_id") for p in ofertas.get("flatrate", [])}
+    ids = {p.get("provider_id") for forma in FORMAS for p in ofertas.get(forma, [])}
     return " ".join(clave for clave, _, propios in plataformas_del_pais(pais) if ids & set(propios))
 
 
@@ -315,7 +323,7 @@ def descargar_fichas(cliente, tipo, ids, pais):
         tareas = [hilos.submit(funcion, cliente, i, pais) for i in ids]
         for n, tarea in enumerate(as_completed(tareas), 1):
             ficha = tarea.result()
-            # Sin plataforma: /discover lo dio por bueno, pero solo se alquila o se compra.
+            # Sin plataforma: /discover lo dio por bueno, pero solo está en otras plataformas.
             if ficha and ficha["title"] and ficha["platforms"]:
                 fichas.append(ficha)
             if n % 100 == 0 or n == len(ids):
