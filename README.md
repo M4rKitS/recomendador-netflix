@@ -23,7 +23,8 @@ Todos hemos pasado veinte minutos saltando de una plataforma a otra sin decidirn
 Esta app parte de algo que ya sabes (una película o serie que te gustó) y busca en **el catálogo
 real y actual de las plataformas de España** (unos 45.000 títulos de Netflix, Prime Video,
 Disney+, HBO Max, Movistar Plus+, Filmin, SkyShowtime, Apple TV, MGM+ y Rakuten TV) los que más
-se le parecen. Entra todo lo que hay en ellas, se vea con la suscripción, alquilado o comprado.
+se le parecen. Entra todo lo que hay en ellas, se vea con la suscripción, gratis con anuncios,
+alquilado o comprado: la web solo dice en qué plataformas está.
 Marcas las plataformas que tienes y solo te recomienda lo que puedes ver.
 
 Cada recomendación lleva:
@@ -48,8 +49,9 @@ gente para ordenarlos. Sin cajas negras: la web enseña en directo cómo ha deci
 - 📺 **Tus plataformas**: marcas las que usas (se recuerdan para la próxima vez) y
   las recomendaciones y «Esta noche» se quedan con lo que puedes ver. Cada título dice en qué
   plataformas está.
-- 🔎 **Buscador tolerante**: no importan mayúsculas ni acentos, y entiende el título original o
-  el inglés («Money Heist» encuentra «La casa de papel»).
+- 🔎 **Buscador tolerante**: no importan mayúsculas, acentos, guiones ni espacios («spiderman»
+  encuentra «Spider-Man»), y entiende el título original o el inglés («Money Heist» encuentra
+  «La casa de papel»).
 - 🌙 **«Esta noche»**: mueves una barra con el tiempo libre que tienes y te dice cuántas películas
   de tus plataformas te da tiempo a ver, con las cinco más populares en abanico.
 - 🔗 **Enlaces para compartir**: `https://queveoahora.pages.dev/?t=Breaking Bad` abre directamente
@@ -72,7 +74,7 @@ gente para ordenarlos. Sin cajas negras: la web enseña en directo cómo ha deci
 
 ```mermaid
 flowchart LR
-    A[API de TMDb<br/>+ JustWatch] -->|descargar_catalogo.py| B[(Catálogo CSV<br/>~9.900 títulos)]
+    A[API de TMDb<br/>+ JustWatch] -->|descargar_catalogo.py| B[(Catálogo CSV<br/>~45.000 ES · ~111.000 US)]
     B -->|recomendador.py<br/>pandas · re · nltk · numpy| C[Motor de<br/>recomendación]
     C -->|app.py| D[App de escritorio<br/>tkinter]
     C -->|exportar_web.py| E[(JSON precalculado<br/>catálogo + fichas)]
@@ -88,7 +90,7 @@ flowchart LR
 plataforma y país gracias a JustWatch. De cada título descarga sinopsis, géneros, palabras
 clave, país, reparto, dirección (o creadores, en las series), clasificación por edades, nota,
 las recomendaciones de la comunidad de TMDb y **en qué plataformas está** (con la suscripción,
-alquilado o comprado), todo en una sola petición por título.
+gratis con anuncios, alquilado o comprado), todo en una sola petición por título.
 Usa varias peticiones en paralelo (`concurrent.futures`) y reintentos. Si falta la sinopsis en
 castellano usa la inglesa, y los títulos en otros alfabetos (오징어 게임) se cambian por su
 título en inglés.
@@ -176,11 +178,13 @@ Los pesos están en el diccionario `PESOS` de `recomendador.py` y se pueden ajus
 desde la pestaña *Actions*:
 
 1. Instala las dependencias y pasa las **pruebas** del motor.
-2. Descarga los catálogos actuales de las plataformas de España (en castellano) y de USA (en inglés).
+2. Descarga los catálogos actuales de las plataformas de España (en castellano) y de USA (en inglés),
+   los dos a la vez.
 3. **Comprueba que cada uno está completo** con `comprobar_catalogo.py`: si tiene menos de 5.000 títulos,
    un 5 % menos que el último publicado (TMDb a veces devuelve el catálogo a medias) o alguna
    plataforma se ha quedado casi vacía, no publica nada y la web se queda como estaba. Al lanzarlo a mano se puede marcar «forzar».
-4. Precalcula todas las recomendaciones de los dos catálogos.
+4. Precalcula todas las recomendaciones de los dos catálogos, también en paralelo. En serie, la
+   actualización pasaba del límite de 4 horas de GitHub; así tarda unas 3.
 5. Publica en **Cloudflare Pages** con Wrangler.
 6. Anota la fecha en [`ULTIMA_ACTUALIZACION.md`](ULTIMA_ACTUALIZACION.md) con un pequeño commit.
 
@@ -247,7 +251,7 @@ python -m http.server 8000 --directory web      # y abre http://localhost:8000
 python -m unittest discover -s tests -t .
 ```
 
-39 pruebas que no necesitan red ni clave. Usan CSV pequeños con títulos inventados (uno con el
+42 pruebas que no necesitan red ni clave. Usan CSV pequeños con títulos inventados (uno con el
 formato de Kaggle y otro con el de TMDb) y un cliente de TMDb falso para el descargador.
 
 ## 📁 Estructura

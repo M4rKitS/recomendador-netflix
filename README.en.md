@@ -26,7 +26,9 @@ We have all spent twenty minutes hopping from one streaming service to another w
 anything. This app starts from something you already know (a film or series you liked) and
 searches **the real, current catalogue of the main streaming services** for the ones most like
 it: about 111,000 titles on Netflix, Prime Video, Disney+, HBO Max, Hulu, Paramount+, Peacock,
-Apple TV, MGM+, Google Play, Fandango at Home and YouTube in the US, and about 45,000 in Spain. You tick the services you have and it only
+Apple TV, MGM+, Google Play, Fandango at Home and YouTube in the US, and about 45,000 in Spain.
+Everything on them counts, whether it comes with the subscription, free with ads, to rent or to
+buy: the site only says which services have it. You tick the services you have and it only
 recommends what you can watch.
 
 Every recommendation comes with:
@@ -51,8 +53,9 @@ them. No black boxes: the website shows live how it reached each decision.
 - 📺 **Your services**: tick the ones you use (remembered for next time) and the
   recommendations and "Tonight" stick to what you can watch. Every title says which services
   it is on.
-- 🔎 **Forgiving search**: case and accents don't matter, and it understands original or English
-  titles ("Money Heist" finds «La casa de papel»).
+- 🔎 **Forgiving search**: case, accents, hyphens and spaces don't matter ("spiderman" finds
+  "Spider-Man"), and it understands original or English titles ("Money Heist" finds
+  «La casa de papel»).
 - 🌙 **"Tonight"**: drag a slider to the free time you have and it tells you how many films on your
   services you can watch in full, with the five most popular fanned out.
 - 🔗 **Shareable links**: `https://queveoahora.pages.dev/?t=Breaking Bad` opens that title's
@@ -73,7 +76,7 @@ them. No black boxes: the website shows live how it reached each decision.
 
 ```mermaid
 flowchart LR
-    A[TMDb API<br/>+ JustWatch] -->|descargar_catalogo.py| B[(Catalogue CSV<br/>~9,900 titles)]
+    A[TMDb API<br/>+ JustWatch] -->|descargar_catalogo.py| B[(Catalogue CSV<br/>~45,000 ES · ~111,000 US)]
     B -->|recomendador.py<br/>pandas · re · nltk · numpy| C[Recommendation<br/>engine]
     C -->|app.py| D[Desktop app<br/>tkinter]
     C -->|exportar_web.py| E[(Precomputed JSON<br/>catalogue + cards)]
@@ -88,8 +91,8 @@ flowchart LR
 `descargar_catalogo.py` builds its own catalogue from the TMDb API, which knows what is on
 each service in each country thanks to JustWatch. For every title it downloads the synopsis,
 genres, keywords, country, cast, director (or creators, for series), age rating, score, the TMDb
-community's recommendations and **which services have it** (with the subscription, to
-rent or to buy), all in a single request per title. It runs
+community's recommendations and **which services have it** (with the subscription, free
+with ads, to rent or to buy), all in a single request per title. It runs
 several requests in parallel (`concurrent.futures`) and retries on failure. When there is no
 Spanish synopsis it falls back to English, and titles in other scripts (오징어 게임) are replaced
 by their English title.
@@ -177,11 +180,13 @@ The weights live in the `PESOS` dictionary in `recomendador.py` and can be tuned
 manually from the *Actions* tab:
 
 1. Installs the dependencies and runs the engine's **tests**.
-2. Downloads the current catalogues of the services in Spain (in Spanish) and the US (in English).
+2. Downloads the current catalogues of the services in Spain (in Spanish) and the US (in English),
+   both at once.
 3. **Checks each one is complete** with `comprobar_catalogo.py`: if it has fewer than 5,000 titles,
    5 % fewer than the last published one (TMDb sometimes returns a partial catalogue) or a
    service has come back almost empty, nothing is published and the site stays as it was. Manual runs can tick "force".
-4. Precomputes every recommendation for both catalogues.
+4. Precomputes every recommendation for both catalogues, also in parallel. One after the other,
+   the update went over GitHub's 4-hour limit; this way it takes about 3.
 5. Publishes to **Cloudflare Pages** with Wrangler.
 6. Records the date in [`ULTIMA_ACTUALIZACION.md`](ULTIMA_ACTUALIZACION.md) with a small commit.
 
@@ -248,7 +253,7 @@ python -m http.server 8000 --directory web      # then open http://localhost:800
 python -m unittest discover -s tests -t .
 ```
 
-39 tests that need no network or key. They use small CSVs with made-up titles (one in Kaggle's
+42 tests that need no network or key. They use small CSVs with made-up titles (one in Kaggle's
 format and one in TMDb's) and a fake TMDb client for the downloader.
 
 ## 📁 Structure
